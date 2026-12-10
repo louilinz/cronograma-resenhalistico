@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cronograma Resenhalístico</title>
+    <link rel="stylesheet" href="dynamics-ui.css">
+    <link rel="stylesheet" href="cronograma.css">
+    <!-- Supabase JS SDK v2 para sincronização em tempo real (com fallback offline automático) -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+</head>
+<body class="layout-app" id="appBody">
+
+    <!-- ======================================================================
+         TOP BAR (48px - DYNAMICS UI)
+         ====================================================================== -->
+    <header class="top-bar">
+        <div class="top-bar-left">
+            <div class="header-item" id="btnToggleSidebar" title="Alternar barra lateral">
+                <div class="icon-square"></div>
+                <span class="header-title">CRONOGRAMA RESENHALÍSTICO</span>
+            </div>
+            <div class="top-bar-center">
+                <button type="button" class="topbar-nav-btn" id="btnToday">Hoje</button>
+                <button type="button" class="topbar-nav-btn topbar-arrow-btn" id="btnPrevPeriod" title="Período anterior">&#8249;</button>
+                <button type="button" class="topbar-nav-btn topbar-arrow-btn" id="btnNextPeriod" title="Próximo período">&#8250;</button>
+                <span class="current-period-label" id="currentPeriodLabel">Carregando...</span>
+            </div>
+        </div>
+
+        <div class="top-bar-right">
+            <div class="view-switcher" id="viewSwitcher" role="tablist" aria-label="Modo de visualização">
+                <button type="button" data-view="day">Dia</button>
+                <button type="button" data-view="week" class="active">Semana</button>
+                <button type="button" data-view="month">Mês</button>
+            </div>
+
+            <div class="theme-dots" title="Cor de destaque (--color-highlight)">
+                <button type="button" class="preset-dot" style="background:#CE1522;" data-accent="#CE1522" title="Crimson (#CE1522)"></button>
+                <button type="button" class="preset-dot" style="background:#0078D4;" data-accent="#0078D4" title="Dynamics Blue (#0078D4)"></button>
+                <button type="button" class="preset-dot" style="background:#107C10;" data-accent="#107C10" title="Forest Green (#107C10)"></button>
+                <button type="button" class="preset-dot" style="background:#5C2D91;" data-accent="#5C2D91" title="Royal Purple (#5C2D91)"></button>
+                <button type="button" class="preset-dot" style="background:#D83B01;" data-accent="#D83B01" title="Burnt Orange (#D83B01)"></button>
+                <input type="color" id="accentColorPicker" value="#CE1522" title="Cor personalizada" style="width:20px; height:18px; border:1px solid #FFFFFF; background:none; cursor:pointer;">
+            </div>
+
+            <button type="button" class="sync-indicator" id="btnOpenSync" title="Configurar sincronização em tempo real">
+                <span class="sync-dot" id="syncDot"></span>
+                <span id="syncLabel">Local</span>
+            </button>
+
+            <div class="header-item" id="btnToggleDrawer" title="Abrir/fechar Banco de Possíveis Rolês">
+                <span id="drawerToggleLabel">ROLÊS (0)</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- ======================================================================
+         MAIN CONTAINER: SIDEBAR + AGENDA + BANCO DE POSSÍVEIS ROLÊS
+         ====================================================================== -->
+    <div class="main-container">
+
+        <!-- BARRA LATERAL ESQUERDA -->
+        <aside class="sidebar calendar-sidebar" id="leftSidebar">
+            <div class="sidebar-section">
+                <div class="create-actions">
+                    <button type="button" class="btn-dynamics btn-dynamics-primary" id="btnNewResenha">
+                        + Nova Resenha (Período)
+                    </button>
+                    <button type="button" class="btn-dynamics btn-dynamics-dark" id="btnNewIdeaSidebar">
+                        + Possível Rolê / Ideia
+                    </button>
+                </div>
+            </div>
+
+            <!-- MINI CALENDÁRIO -->
+            <div class="sidebar-section">
+                <div class="mini-cal-header">
+                    <span class="mini-cal-title" id="miniCalTitle">Mês</span>
+                    <div class="mini-cal-nav">
+                        <button type="button" id="miniCalPrev" title="Mês anterior">&#8249;</button>
+                        <button type="button" id="miniCalNext" title="Próximo mês">&#8250;</button>
+                    </div>
+                </div>
+                <div class="mini-cal-grid" id="miniCalGrid"></div>
+            </div>
+
+            <!-- MINHAS RESENHAS (VIAGENS, DATES, PERÍODOS) -->
+            <div class="sidebar-section" style="border-bottom:none; flex:1;">
+                <div class="sidebar-section-header">
+                    <span>Minhas Resenhas</span>
+                    <button type="button" class="btn-expand" id="btnExitFocusSidebar" style="display:none;">Ver Todas</button>
+                </div>
+                <p style="font-size:11px; color:var(--color-muted); margin-bottom:10px;">
+                    Crie uma viagem ou janela do dia e clique em <strong>Focar</strong> para montar o roteiro junto com o Banco de Rolês.
+                </p>
+                <div class="resenha-list" id="resenhaListContainer"></div>
+            </div>
+        </aside>
+
+        <!-- ÁREA CENTRAL DA AGENDA -->
+        <main class="calendar-workspace">
+            <!-- FAIXA DE MODO FOCO (QUANDO UMA RESENHA ESTÁ ABERTA EM FOCO) -->
+            <section class="focus-banner" id="focusBanner">
+                <div class="focus-banner-left">
+                    <div class="focus-color-bar" id="focusColorBar"></div>
+                    <div>
+                        <span class="focus-tag">Modo Foco • Resenha Ativa</span>
+                        <h1 class="focus-title" id="focusTitle">Nome da Resenha</h1>
+                        <div class="focus-meta" id="focusMeta"></div>
+                        <div class="focus-links-bar" id="focusLinksBar"></div>
+                    </div>
+                </div>
+                <div class="focus-banner-actions">
+                    <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnEditFocusedResenha">Detalhes / Fotos</button>
+                    <button type="button" class="btn-dynamics btn-dynamics-dark btn-dynamics-sm" id="btnExitFocus">
+                        &larr; Agenda Geral
+                    </button>
+                </div>
+            </section>
+
+            <!-- GRADE HORÁRIA (SEMANA / DIA / FOCO NA RESENHA) -->
+            <section class="timeline-container" id="timelineContainer">
+                <div class="timeline-header">
+                    <div class="gutter-header">Hora</div>
+                    <div class="day-headers-wrap">
+                        <div class="day-headers-row" id="dayHeadersRow"></div>
+                        <div class="resenha-strip-row" id="resenhaStripRow"></div>
+                    </div>
+                </div>
+                <div class="time-grid-scroll" id="timeGridScroll">
+                    <div class="time-gutter" id="timeGutter"></div>
+                    <div class="day-columns-grid" id="dayColumnsGrid"></div>
+                </div>
+            </section>
+
+            <!-- GRADE MENSAL -->
+            <section class="month-view-container" id="monthContainer" style="display:none;">
+                <div class="month-dow-row">
+                    <div class="month-dow-cell">Dom.</div>
+                    <div class="month-dow-cell">Seg.</div>
+                    <div class="month-dow-cell">Ter.</div>
+                    <div class="month-dow-cell">Qua.</div>
+                    <div class="month-dow-cell">Qui.</div>
+                    <div class="month-dow-cell">Sex.</div>
+                    <div class="month-dow-cell">Sáb.</div>
+                </div>
+                <div class="month-cells-grid" id="monthCellsGrid"></div>
+            </section>
+        </main>
+
+        <!-- GAVETA DIREITA: BANCO DE POSSÍVEIS ROLÊS (SUB-RESENHAS) -->
+        <aside class="ideas-drawer" id="ideasDrawer">
+            <div class="drawer-header">
+                <span>Banco de Possíveis Rolês</span>
+                <button type="button" class="topbar-nav-btn" id="btnCloseDrawer" style="height:24px; padding:0 7px;" title="Recolher painel">&times;</button>
+            </div>
+
+            <div class="drawer-controls">
+                <button type="button" class="btn-dynamics btn-dynamics-primary" id="btnNewIdeaDrawer" style="width:100%;">
+                    + Adicionar Possível Rolê
+                </button>
+
+                <select id="drawerResenhaFilter" title="Filtrar rolês por Resenha">
+                    <option value="ALL">Todas as Resenhas + Gerais</option>
+                </select>
+
+                <div class="drawer-tabs" id="drawerStatusTabs">
+                    <button type="button" class="drawer-tab active" data-tab="unscheduled">No Banco</button>
+                    <button type="button" class="drawer-tab" data-tab="all">Todos</button>
+                    <button type="button" class="drawer-tab" data-tab="starred">&#9733; Favoritos</button>
+                </div>
+
+                <input type="text" id="drawerSearchInput" placeholder="Buscar rolê, local ou descrição...">
+            </div>
+
+            <div class="ideas-list" id="ideasList"></div>
+        </aside>
+    </div>
+
+    <!-- NAVEGAÇÃO MOBILE INFERIOR (DYNAMICS UI <= 768px) -->
+    <nav class="bottom-nav-mobile">
+        <div class="bottom-nav-item" id="mobileBtnSidebar" title="Resenhas e Mini Calendário">
+            <span style="font-size:11px; font-weight:700; text-transform:uppercase;">Resenhas</span>
+        </div>
+        <div class="bottom-nav-item" id="mobileBtnNewIdea" title="Novo Rolê">
+            <span style="font-size:11px; font-weight:700; text-transform:uppercase;">+ Criar</span>
+        </div>
+        <div class="bottom-nav-item" id="mobileBtnDrawer" title="Banco de Rolês">
+            <span style="font-size:11px; font-weight:700; text-transform:uppercase;">Banco de Rolês</span>
+        </div>
+    </nav>
+
+    <!-- ======================================================================
+         MODAL 1: CRIAR / EDITAR RESENHA PRINCIPAL (PERÍODO / VIAGEM / DATE)
+         ====================================================================== -->
+    <div class="modal-overlay" id="resenhaModal">
+        <div class="modal-box modal-box-lg">
+            <div class="modal-header">
+                <span id="resenhaModalTitle">Nova Resenha (Período Principal)</span>
+                <span style="cursor:pointer; font-size:18px;" data-close-modal>&times;</span>
+            </div>
+            <form id="resenhaForm">
+                <div class="modal-body">
+                    <input type="hidden" id="resenhaId">
+
+                    <div class="form-row" style="margin-bottom:0;">
+                        <label for="resenhaTitle">Nome da Resenha / Viagem / Encontro *</label>
+                        <input type="text" id="resenhaTitle" required placeholder="Ex: Sábado com o Namorado, Viagem pra Praia...">
+                    </div>
+
+                    <div class="form-grid-2">
+                        <div class="form-row" style="margin-bottom:0;">
+                            <label for="resenhaStart">Início (Dia e Hora) *</label>
+                            <input type="datetime-local" id="resenhaStart" required>
+                        </div>
+                        <div class="form-row" style="margin-bottom:0;">
+                            <label for="resenhaEnd">Fim (Dia e Hora) *</label>
+                            <input type="datetime-local" id="resenhaEnd" required>
+                        </div>
+                    </div>
+
+                    <div class="form-grid-2">
+                        <div class="form-row" style="margin-bottom:0;">
+                            <label for="resenhaLocation">Local / Cidade / Ponto de Encontro</label>
+                            <input type="text" id="resenhaLocation" placeholder="Ex: Centro Histórico / Casa do Mozão">
+                        </div>
+                        <div class="form-row" style="margin-bottom:0;">
+                            <label>Cor da Resenha na Agenda</label>
+                            <div class="color-swatches-row" id="resenhaColorSwatches"></div>
+                            <input type="hidden" id="resenhaColor" value="#CE1522">
+                        </div>
+                    </div>
+
+                    <div class="form-row" style="margin-bottom:0;">
+                        <label for="resenhaDesc">Descrição / Notas Gerais</label>
+                        <textarea id="resenhaDesc" rows="3" placeholder="Ideia geral da viagem ou do dia, o que levar, combinados..."></textarea>
+                    </div>
+
+                    <!-- LINKS DA RESENHA -->
+                    <div class="form-row" style="margin-bottom:0;">
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <label>Links Úteis (Hospedagem, Mapa, Playlist, Evento...)</label>
+                            <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnAddResenhaLink">+ Link</button>
+                        </div>
+                        <div class="dynamic-links-list" id="resenhaLinksList"></div>
+                    </div>
+
+                    <!-- FOTOS DA RESENHA -->
+                    <div class="form-row" style="margin-bottom:0;">
+                        <label>Fotos e Inspirações</label>
+                        <div class="dropzone" id="resenhaDropzone">
+                            Arraste fotos aqui ou clique para selecionar do aparelho (compressão automática)
+                            <input type="file" id="resenhaFileInput" accept="image/*" multiple style="display:none;">
+                        </div>
+                        <div class="photo-url-row">
+                            <input type="url" id="resenhaPhotoUrlInput" placeholder="Ou cole o link (URL) de uma imagem...">
+                            <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnAddResenhaPhotoUrl">Adicionar URL</button>
+                        </div>
+                        <div class="thumbs-grid" id="resenhaThumbsGrid"></div>
+                    </div>
+                </div>
+
+                <div class="modal-footer" style="justify-content:space-between;">
+                    <div>
+                        <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnDeleteResenha" style="display:none; color:var(--color-danger); border-color:var(--color-danger);">
+                            Excluir Resenha
+                        </button>
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button type="button" class="btn-dynamics" data-close-modal>Cancelar</button>
+                        <button type="submit" class="btn-dynamics btn-dynamics-dark" data-focus-after="false">Salvar</button>
+                        <button type="submit" class="btn-dynamics btn-dynamics-primary" id="btnSaveAndFocusResenha" data-focus-after="true">
+                            Salvar e Focar &rarr;
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         MODAL 2: CRIAR / EDITAR SUB-RESENHA (POSSÍVEL ROLÊ / ATIVIDADE)
+         ====================================================================== -->
+    <div class="modal-overlay" id="ideaModal">
+        <div class="modal-box modal-box-lg">
+            <div class="modal-header">
+                <span id="ideaModalTitle">Possível Rolê / Sub-Resenha</span>
+                <span style="cursor:pointer; font-size:18px;" data-close-modal>&times;</span>
+            </div>
+            <form id="ideaForm">
+                <div class="modal-body">
+                    <input type="hidden" id="ideaId">
+
+                    <div class="form-grid-2">
+                        <div class="form-row" style="margin-bottom:0;">
+                            <label for="ideaTitle">Título do Rolê / Atividade *</label>
+                            <input type="text" id="ideaTitle" required placeholder="Ex: Piquenique no Parque, Jantar Italiano...">
+                        </div>
+                        <div class="form-row" style="margin-bottom:0;">
+                            <label for="ideaResenhaId">Vincular à Resenha</label>
+                            <select id="ideaResenhaId">
+                                <option value="">Geral (qualquer dia / sem resenha fixa)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-grid-3">
+                        <div class="form-row" style="margin-bottom:0;">
+                            <label for="ideaCategory">Categoria</label>
+                            <select id="ideaCategory">
+                                <option value="Gastronomia">Gastronomia / Café</option>
+                                <option value="Passeio">Passeio / Ao Ar Livre</option>
+                                <option value="Date">Date / A Dois</option>
+                                <option value="Cultura">Cinema / Show / Museu</option>
+                                <option value="Aventura">Praia / Trilha / Aventura</option>
+                                <option value="Noite">Bar / Festa / Noite</option>
+                                <option value="Relax">Descanso / Em Casa</option>
+                                <option value="Outro">Outro</option>
+                            </select>
+                        </div>
+                        <div class="form-row" style="margin-bottom:0;">
+                            <label for="ideaDuration">Duração Estimada</label>
+                            <select id="ideaDuration">
+                                <option value="30">30 minutos</option>
+                                <option value="45">45 minutos</option>
+                                <option value="60">1 hora</option>
+                                <option value="90" selected>1h 30min</option>
+                                <option value="120">2 horas</option>
+                                <option value="150">2h 30min</option>
+                                <option value="180">3 horas</option>
+                                <option value="240">4 horas</option>
+                                <option value="300">5 horas</option>
+                                <option value="360">6 horas</option>
+                            </select>
+                        </div>
+                        <div class="form-row" style="margin-bottom:0;">
+                            <label for="ideaCost">Custo / Preço Est. (opcional)</label>
+                            <input type="text" id="ideaCost" placeholder="Ex: R$ 80 / Gratuito">
+                        </div>
+                    </div>
+
+                    <div class="form-grid-2">
+                        <div class="form-row" style="margin-bottom:0;">
+                            <label for="ideaLocation">Local / Endereço</label>
+                            <input type="text" id="ideaLocation" placeholder="Ex: Rua Augusta, 1200">
+                        </div>
+                        <div class="form-row" style="margin-bottom:0; justify-content:flex-end;">
+                            <label style="display:flex; align-items:center; gap:8px; cursor:pointer; padding:8px 10px; border:1px solid var(--color-border); background:var(--color-surface);">
+                                <input type="checkbox" id="ideaStarred" style="width:16px; height:16px;">
+                                <span>&#9733; Marcar como Favorito ("Quero Muito!")</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- AGENDAMENTO OPCIONAL -->
+                    <div class="dashboard-box">
+                        <div class="dashboard-box-header" style="padding:8px 12px;">
+                            <label style="display:flex; align-items:center; gap:8px; cursor:pointer; color:#FFF; margin:0;">
+                                <input type="checkbox" id="ideaIsScheduled" style="width:15px; height:15px;">
+                                <span>Definir horário na grade da agenda (ou desmarque para deixar no Banco de Rolês)</span>
+                            </label>
+                        </div>
+                        <div class="dashboard-box-body" id="ideaScheduleFields" style="display:none; padding:12px;">
+                            <div class="form-grid-3">
+                                <div class="form-row" style="margin-bottom:0;">
+                                    <label for="ideaDate">Data</label>
+                                    <input type="date" id="ideaDate">
+                                </div>
+                                <div class="form-row" style="margin-bottom:0;">
+                                    <label for="ideaStartTime">Hora Início</label>
+                                    <input type="time" id="ideaStartTime" step="900">
+                                </div>
+                                <div class="form-row" style="margin-bottom:0;">
+                                    <label for="ideaEndTime">Hora Fim</label>
+                                    <input type="time" id="ideaEndTime" step="900">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-row" style="margin-bottom:0;">
+                        <label for="ideaDesc">Descrição / Dicas / O que tem de bom lá</label>
+                        <textarea id="ideaDesc" rows="3" placeholder="Detalhes do evento, pratos recomendados, horário do pôr do sol, observações..."></textarea>
+                    </div>
+
+                    <!-- LINKS DO ROLÊ -->
+                    <div class="form-row" style="margin-bottom:0;">
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <label>Links (Instagram, TikTok, Maps, Cardápio, Ingressos...)</label>
+                            <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnAddIdeaLink">+ Link</button>
+                        </div>
+                        <div class="dynamic-links-list" id="ideaLinksList"></div>
+                    </div>
+
+                    <!-- FOTOS DO ROLÊ -->
+                    <div class="form-row" style="margin-bottom:0;">
+                        <label>Fotos do Local / Evento</label>
+                        <div class="dropzone" id="ideaDropzone">
+                            Arraste fotos aqui ou clique para enviar do celular/PC
+                            <input type="file" id="ideaFileInput" accept="image/*" multiple style="display:none;">
+                        </div>
+                        <div class="photo-url-row">
+                            <input type="url" id="ideaPhotoUrlInput" placeholder="Ou cole a URL de uma foto...">
+                            <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnAddIdeaPhotoUrl">Adicionar URL</button>
+                        </div>
+                        <div class="thumbs-grid" id="ideaThumbsGrid"></div>
+                    </div>
+                </div>
+
+                <div class="modal-footer" style="justify-content:space-between;">
+                    <div>
+                        <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnDeleteIdea" style="display:none; color:var(--color-danger); border-color:var(--color-danger);">
+                            Excluir Rolê
+                        </button>
+                    </div>
+                    <div style="display:flex; gap:8px;">
+                        <button type="button" class="btn-dynamics" data-close-modal>Cancelar</button>
+                        <button type="submit" class="btn-dynamics btn-dynamics-primary">Salvar Rolê</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         MODAL 3: AÇÃO RÁPIDA AO SELECIONAR UM HORÁRIO NA GRADE
+         ====================================================================== -->
+    <div class="modal-overlay" id="slotActionModal">
+        <div class="modal-box">
+            <div class="modal-header">
+                <span id="slotActionHeader">Horário Selecionado</span>
+                <span style="cursor:pointer; font-size:18px;" data-close-modal>&times;</span>
+            </div>
+            <div class="modal-body">
+                <p id="slotActionSummary" style="font-weight:700; font-size:14px;"></p>
+                <div style="display:flex; flex-direction:column; gap:10px;">
+                    <button type="button" class="btn-dynamics btn-dynamics-primary" id="btnSlotNewIdea">
+                        + Criar Nova Sub-Resenha / Atividade neste Horário
+                    </button>
+                    <button type="button" class="btn-dynamics btn-dynamics-dark" id="btnSlotNewResenha">
+                        + Criar Nova Resenha Principal (Janela/Período)
+                    </button>
+                </div>
+
+                <div id="slotQuickPickSection" style="margin-top:8px;">
+                    <label style="font-size:11px; font-weight:700; text-transform:uppercase; display:block; margin-bottom:6px;">
+                        Ou encaixar um Rolê que já está no Banco:
+                    </label>
+                    <div id="slotQuickPickList" style="display:flex; flex-direction:column; gap:6px; max-height:210px; overflow-y:auto;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         MODAL 4: LOGIN GOOGLE, SALAS COMPARTILHADAS & BACKUP JSON
+         ====================================================================== -->
+    <div class="modal-overlay" id="syncModal">
+        <div class="modal-box modal-box-lg">
+            <div class="modal-header">
+                <span>Conta Google &amp; Salas Compartilhadas</span>
+                <span style="cursor:pointer; font-size:18px;" data-close-modal>&times;</span>
+            </div>
+            <div class="modal-body">
+
+                <!-- AVISO DE CONVITE PENDENTE -->
+                <div class="dashboard-box" id="pendingInviteBanner" style="display:none; border-color:var(--color-highlight);">
+                    <div class="dashboard-box-header" style="background:var(--color-highlight);">
+                        <span>Convite de Cronograma Recebido!</span>
+                    </div>
+                    <div class="dashboard-box-body">
+                        Você abriu um link de convite para colaborar em uma sala. Entre com sua conta Google abaixo para liberar o acesso automaticamente.
+                    </div>
+                </div>
+
+                <!-- VISÃO DESLOGADO (LOGIN GOOGLE) -->
+                <div class="dashboard-box" id="authLoggedOutBox">
+                    <div class="dashboard-box-header">
+                        <span>Sincronização Segura (Google Login)</span>
+                        <span style="font-size:10px; padding:2px 6px; border:1px solid #FFF;">MODO LOCAL</span>
+                    </div>
+                    <div class="dashboard-box-body" style="display:flex; flex-direction:column; gap:14px;">
+                        <p style="font-size:13px; color:var(--color-text);">
+                            Entre com sua conta <strong>Google</strong> para salvar seus cronogramas na nuvem em tempo real e criar salas privadas (por exemplo: uma sala só com seu namorado e outra sala com seus amigos).
+                        </p>
+                        <p style="font-size:11px; color:var(--color-muted);">
+                            Acesso anônimo bloqueado no banco de dados (Row Level Security): apenas pessoas autenticadas que receberem o seu link de convite podem ver ou editar uma sala.
+                        </p>
+                        <div>
+                            <button type="button" class="btn-dynamics btn-dynamics-primary" id="btnGoogleLogin" style="padding:10px 20px;">
+                                Entrar com Google &rarr;
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- VISÃO LOGADO (GESTÃO DE SALAS E MEMBROS) -->
+                <div class="dashboard-box" id="authLoggedInBox" style="display:none;">
+                    <div class="dashboard-box-header">
+                        <span id="authUserSummary">Logado com Google</span>
+                        <button type="button" class="topbar-nav-btn" id="btnGoogleLogout" style="height:24px; font-size:10px;">Sair da Conta</button>
+                    </div>
+                    <div class="dashboard-box-body" style="display:flex; flex-direction:column; gap:16px;">
+
+                        <!-- SELETOR DE SALA ATIVA -->
+                        <div class="form-row" style="margin-bottom:0;">
+                            <label for="activeRoomSelect">Sala / Cronograma Ativo</label>
+                            <select id="activeRoomSelect"></select>
+                        </div>
+
+                        <!-- CRIAR NOVA SALA -->
+                        <div class="form-row" style="margin-bottom:0;">
+                            <label for="newRoomNameInput">Criar Nova Sala Isolada</label>
+                            <div style="display:flex; gap:8px;">
+                                <input type="text" id="newRoomNameInput" placeholder="Ex: Viagem da Galera, Cronograma Casal...">
+                                <button type="button" class="btn-dynamics btn-dynamics-dark" id="btnCreateRoom" style="white-space:nowrap;">
+                                    + Criar Sala
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- LINK DE CONVITE DA SALA ATIVA -->
+                        <div id="roomShareBox" style="border:1px solid var(--color-border); padding:12px; background:var(--color-surface); display:flex; flex-direction:column; gap:10px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                                <strong style="font-size:12px; text-transform:uppercase;">Convidar Amigos para Esta Sala</strong>
+                                <span id="roomRoleBadge" style="font-size:10px; font-weight:700; text-transform:uppercase; padding:2px 6px; border:1px solid var(--color-border); background:var(--color-bg);">DONO</span>
+                            </div>
+                            <p style="font-size:11px; color:var(--color-muted);">
+                                Quem abrir este link fará login com o Google e entrará somente nesta sala:
+                            </p>
+                            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                                <button type="button" class="btn-dynamics btn-dynamics-primary btn-dynamics-sm" id="btnCopyInviteLink">
+                                    Copiar Link de Convite
+                                </button>
+                                <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnRotateInviteLink" title="Invalida o link antigo para novos acessos">
+                                    Invalidar Link e Gerar Novo
+                                </button>
+                                <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnDeleteCurrentRoom" style="color:var(--color-danger); border-color:var(--color-danger);">
+                                    Excluir Sala
+                                </button>
+                            </div>
+
+                            <!-- LISTA DE PARTICIPANTES -->
+                            <div style="margin-top:4px;">
+                                <label style="font-size:11px; font-weight:700; text-transform:uppercase; display:block; margin-bottom:6px;">
+                                    Participantes com Acesso:
+                                </label>
+                                <div id="roomMembersList" style="display:flex; flex-direction:column; gap:6px;"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- BACKUP LOCAL -->
+                <div class="dashboard-box">
+                    <div class="dashboard-box-header">Backup em Arquivo &amp; Dados de Exemplo</div>
+                    <div class="dashboard-box-body" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+                        <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnExportJson">Exportar JSON</button>
+                        <label class="btn-dynamics btn-dynamics-sm" style="cursor:pointer; margin:0;">
+                            Importar JSON
+                            <input type="file" id="importJsonInput" accept="application/json" style="display:none;">
+                        </label>
+                        <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnLoadDemoData">
+                            Restaurar Roteiro de Exemplo
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-dynamics" data-close-modal>Fechar</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script src="sync.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>

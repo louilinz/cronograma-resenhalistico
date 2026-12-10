@@ -1,0 +1,810 @@
+/* ==========================================================================
+   DYNAMICS UI - DESIGN SYSTEM
+   Base: Black on White | Font: Segoe UI | Geometry: 0px (Sharp Corners)
+   ========================================================================== */
+
+:root {
+    --color-bg: #FFFFFF;
+    --color-surface: #FAFAFA;
+    --color-text: #000000;
+    --color-muted: #555555;
+    --color-border: #000000;
+    --color-border-subtle: #D4D4D4;
+    --color-hover: #EDEBE9;
+
+    /* User-configurable highlight color (default: #CE1522) */
+    --color-highlight: #CE1522;
+    --color-highlight-text: #FFFFFF;
+
+    /* Semantic status colors */
+    --color-success: #107C10;
+    --color-warning: #D97706;
+    --color-danger: #CE1522;
+
+    /* Typography & Dimensions */
+    --font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    --topbar-height: 48px;
+    --sidebar-width: 250px;
+    --sidebar-collapsed: 50px;
+    --content-padding-desktop: 32px 48px;
+    --content-padding-mobile: 16px;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-family);
+}
+
+body {
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+}
+
+/* ==========================================================================
+   LAYOUT MODES
+   1. .layout-app    -> Admin / Portals (Top Bar + Collapsible Sidebar)
+   2. .layout-public -> Public Showcase (Top Bar only, no Sidebar)
+   ========================================================================== */
+
+body.layout-app {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+body.layout-public {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+/* ==========================================================================
+   TOP BAR (48px)
+   ========================================================================== */
+
+.top-bar {
+    height: var(--topbar-height);
+    background-color: var(--color-text);
+    color: var(--color-bg);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    z-index: 100;
+    position: sticky;
+    top: 0;
+}
+
+.top-bar-left,
+.top-bar-right {
+    display: flex;
+    height: 100%;
+    align-items: center;
+}
+
+.header-item {
+    display: flex;
+    align-items: center;
+    height: 100%;
+    padding: 0 16px;
+    cursor: pointer;
+    text-decoration: none;
+    color: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    transition: background-color 0.15s ease;
+}
+
+.header-item:hover {
+    background-color: var(--color-highlight);
+    color: var(--color-highlight-text);
+}
+
+.header-title {
+    font-weight: 600;
+    font-size: 14px;
+    margin-left: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+}
+
+/* ==========================================================================
+   COLLAPSIBLE SIDEBAR (.layout-app only)
+   ========================================================================== */
+
+.main-container {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+}
+
+.sidebar {
+    width: var(--sidebar-width);
+    background-color: var(--color-bg);
+    border-right: 1px solid var(--color-border);
+    display: flex;
+    flex-direction: column;
+    transition: width 0.25s ease;
+    overflow: hidden;
+    white-space: nowrap;
+    z-index: 1000;
+    flex-shrink: 0;
+}
+
+.sidebar.collapsed {
+    width: var(--sidebar-collapsed);
+}
+
+.sidebar-toggle-btn {
+    height: var(--topbar-height);
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    color: var(--color-text);
+    border-bottom: 1px solid var(--color-border);
+    user-select: none;
+}
+
+.sidebar-toggle-btn:hover,
+.nav-item:hover,
+.nav-item.active {
+    background-color: var(--color-highlight);
+    color: var(--color-highlight-text);
+}
+
+.nav-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    padding-top: 8px;
+}
+
+.nav-item {
+    display: flex;
+    align-items: center;
+    height: 40px;
+    cursor: pointer;
+    color: var(--color-text);
+    text-decoration: none;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.nav-text {
+    font-size: 14px;
+}
+
+.icon-wrapper {
+    width: var(--sidebar-collapsed);
+    height: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.icon-square {
+    width: 18px;
+    height: 18px;
+    border: 1px solid currentColor;
+    display: block;
+    flex-shrink: 0;
+}
+
+/* ==========================================================================
+   CONTENT AREA & SECTION TITLES
+   ========================================================================== */
+
+.content-area {
+    flex: 1;
+    padding: var(--content-padding-desktop);
+    overflow-y: auto;
+    background-color: var(--color-bg);
+}
+
+.layout-public .content-area {
+    width: 100%;
+    max-width: 1320px;
+    margin: 0 auto;
+    overflow-y: visible;
+}
+
+.section-title {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 16px;
+    margin-top: 32px;
+    color: var(--color-text);
+}
+
+.section-title:first-child {
+    margin-top: 0;
+}
+
+/* ==========================================================================
+   DASHBOARD SPLIT & PANELS
+   ========================================================================== */
+
+.dashboard-grid {
+    display: flex;
+    gap: 24px;
+}
+
+.dashboard-box {
+    flex: 1;
+    border: 1px solid var(--color-border);
+    display: flex;
+    flex-direction: column;
+    background: var(--color-bg);
+    overflow: hidden;
+}
+
+.dashboard-box-header {
+    background: var(--color-text);
+    color: var(--color-bg);
+    padding: 12px 16px;
+    font-weight: 600;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+
+.dashboard-box-body {
+    padding: 16px;
+    overflow-y: auto;
+    flex: 1;
+    font-size: 13px;
+}
+
+/* ==========================================================================
+   DYNAMICS TABLES
+   ========================================================================== */
+
+.dynamics-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--color-border);
+    margin-top: 8px;
+}
+
+.dynamics-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 13px;
+}
+
+.dynamics-table th {
+    background-color: var(--color-text);
+    color: var(--color-bg);
+    padding: 10px 14px;
+    font-weight: 600;
+    text-transform: uppercase;
+    font-size: 11px;
+    letter-spacing: 0.4px;
+}
+
+.dynamics-table td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--color-hover);
+    vertical-align: middle;
+}
+
+.dynamics-table tr:hover {
+    background-color: var(--color-hover);
+}
+
+/* ==========================================================================
+   FORMS & BUTTONS
+   ========================================================================== */
+
+.form-grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+}
+
+.form-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 16px;
+}
+
+.form-row label {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+}
+
+.form-row input,
+.form-row select,
+.form-row textarea {
+    border: 1px solid var(--color-border);
+    border-radius: 0;
+    padding: 8px 10px;
+    font-size: 13px;
+    outline: none;
+    background: var(--color-bg);
+    color: var(--color-text);
+    width: 100%;
+}
+
+.form-row input:focus,
+.form-row select:focus,
+.form-row textarea:focus {
+    border-color: var(--color-highlight);
+}
+
+.btn-dynamics {
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid var(--color-border);
+    border-radius: 0;
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.btn-dynamics:hover {
+    background-color: var(--color-hover);
+}
+
+.btn-dynamics-primary {
+    background-color: var(--color-highlight);
+    color: var(--color-highlight-text);
+    border-color: var(--color-highlight);
+}
+
+.btn-dynamics-primary:hover {
+    background-color: var(--color-highlight);
+    color: var(--color-highlight-text);
+    opacity: 0.88;
+}
+
+.btn-dynamics-dark {
+    background-color: var(--color-text);
+    color: var(--color-bg);
+    border-color: var(--color-text);
+}
+
+.btn-dynamics-dark:hover {
+    background-color: var(--color-highlight);
+    border-color: var(--color-highlight);
+    color: var(--color-highlight-text);
+}
+
+.btn-dynamics-sm {
+    padding: 4px 10px;
+    font-size: 11px;
+}
+
+/* ==========================================================================
+   MODALS
+   ========================================================================== */
+
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    z-index: 2000;
+}
+
+.modal-overlay.open {
+    display: flex;
+}
+
+.modal-box {
+    background-color: var(--color-bg);
+    border: 1px solid var(--color-border);
+    width: 550px;
+    max-width: 92%;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.modal-header {
+    height: var(--topbar-height);
+    background-color: var(--color-text);
+    color: var(--color-bg);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    font-weight: 600;
+    font-size: 13px;
+    text-transform: uppercase;
+}
+
+.modal-body {
+    padding: 24px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    font-size: 13px;
+}
+
+.modal-footer {
+    padding: 16px 24px;
+    border-top: 1px solid var(--color-hover);
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+}
+
+/* ==========================================================================
+   SHOWCASE COMPONENTS (Search, Cards, Gallery, Coupon, Expandable Description)
+   ========================================================================== */
+
+.showcase-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 20px;
+    margin-bottom: 24px;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.showcase-subtitle {
+    font-size: 13px;
+    color: var(--color-muted);
+    margin-top: 4px;
+}
+
+.search-bar {
+    display: flex;
+    width: 100%;
+    max-width: 420px;
+}
+
+.search-bar input {
+    flex: 1;
+    border: 1px solid var(--color-border);
+    border-right: none;
+    border-radius: 0;
+    padding: 8px 12px;
+    font-size: 13px;
+    outline: none;
+    background: var(--color-bg);
+    color: var(--color-text);
+}
+
+.search-bar input:focus {
+    border-color: var(--color-highlight);
+}
+
+.showcase-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 24px;
+    align-items: start;
+}
+
+.product-card {
+    background: var(--color-bg);
+    border: 1px solid var(--color-border-subtle);
+    display: flex;
+    flex-direction: column;
+    transition: border-color 0.15s ease;
+}
+
+.product-card:hover {
+    border-color: var(--color-border);
+}
+
+.product-gallery {
+    position: relative;
+    width: 100%;
+    height: 230px;
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-hover);
+    overflow: hidden;
+    touch-action: pan-y;
+    cursor: grab;
+}
+
+.product-gallery:active {
+    cursor: grabbing;
+}
+
+.gallery-track {
+    display: flex;
+    height: 100%;
+    transition: transform 0.25s ease;
+}
+
+.gallery-slide {
+    min-width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.gallery-slide img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    user-select: none;
+    -webkit-user-drag: none;
+    pointer-events: none;
+}
+
+.gallery-btn {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 30px;
+    height: 30px;
+    border: 1px solid var(--color-border);
+    background: rgba(255, 255, 255, 0.92);
+    color: var(--color-text);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 3;
+}
+
+.gallery-btn:hover {
+    background: var(--color-highlight);
+    border-color: var(--color-highlight);
+    color: var(--color-highlight-text);
+}
+
+.gallery-btn.prev { left: 8px; }
+.gallery-btn.next { right: 8px; }
+
+.gallery-counter {
+    position: absolute;
+    bottom: 8px;
+    right: 8px;
+    background: var(--color-text);
+    color: var(--color-bg);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 6px;
+    z-index: 3;
+}
+
+.product-body {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.product-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--color-text);
+    line-height: 1.35;
+}
+
+.product-prices {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--color-hover);
+}
+
+.price-old {
+    font-size: 12px;
+    color: var(--color-muted);
+    text-decoration: line-through;
+}
+
+.price-current {
+    font-size: 21px;
+    font-weight: 700;
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.coupon-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border: 1px dashed var(--color-border);
+    padding: 7px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.coupon-box:hover {
+    background: var(--color-highlight);
+    border-color: var(--color-highlight);
+    color: var(--color-highlight-text);
+}
+
+.desc-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+}
+
+.desc-text {
+    font-size: 13px;
+    color: #333333;
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.desc-text.collapsed {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.btn-expand {
+    background: none;
+    border: none;
+    padding: 0;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--color-text);
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.btn-expand:hover {
+    color: var(--color-highlight);
+}
+
+/* Dropzone & Thumbnails (Admin) */
+.dropzone {
+    border: 1px dashed var(--color-border);
+    padding: 24px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--color-muted);
+    background: var(--color-surface);
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.dropzone.dragover {
+    border-color: var(--color-highlight);
+    background: var(--color-hover);
+    color: var(--color-text);
+}
+
+.thumbs-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.thumb-item {
+    position: relative;
+    width: 84px;
+    height: 84px;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg);
+}
+
+.thumb-item img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.thumb-remove {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 20px;
+    height: 20px;
+    border: none;
+    background: var(--color-highlight);
+    color: var(--color-highlight-text);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+}
+
+/* ==========================================================================
+   MOBILE BOTTOM NAV & RESPONSIVENESS (<= 768px)
+   ========================================================================== */
+
+.bottom-nav-mobile {
+    display: none;
+    height: var(--topbar-height);
+    background-color: var(--color-bg);
+    border-top: 1px solid var(--color-border);
+    width: 100%;
+    flex-shrink: 0;
+}
+
+.bottom-nav-item {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    color: var(--color-text);
+    text-decoration: none;
+}
+
+.bottom-nav-item:hover {
+    background-color: var(--color-highlight);
+    color: var(--color-highlight-text);
+}
+
+@media screen and (max-width: 768px) {
+    .content-area {
+        padding: var(--content-padding-mobile);
+    }
+    .sidebar {
+        position: absolute;
+        top: 0;
+        left: -250px;
+        height: 100%;
+        width: 250px !important;
+        box-shadow: 4px 0 10px rgba(0, 0, 0, 0.12);
+    }
+    .sidebar.mobile-open {
+        left: 0;
+    }
+    .sidebar-toggle-btn {
+        display: none;
+    }
+    .bottom-nav-mobile {
+        display: flex;
+    }
+    .dashboard-grid {
+        flex-direction: column;
+    }
+    .form-grid-2 {
+        grid-template-columns: 1fr;
+    }
+}

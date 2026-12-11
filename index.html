@@ -111,94 +111,92 @@
     </section>
 
     <!-- ======================================================================
-         TOP BAR (48px - DYNAMICS UI)
+         TOP BAR MINIMALISTA (48px - DYNAMICS UI: LOGO 50x48 + REƧENHA)
          ====================================================================== -->
     <header class="top-bar">
         <div class="top-bar-left">
-            <div class="header-item" id="btnToggleSidebar" title="Alternar barra lateral">
+            <div class="header-logo-slot" title="Espaço reservado à logo">
                 <div class="icon-square"></div>
-                <span class="header-title">CRONOGRAMA RESENHALÍSTICO</span>
             </div>
-            <div class="top-bar-center">
-                <button type="button" class="topbar-nav-btn" id="btnToday">Hoje</button>
-                <button type="button" class="topbar-nav-btn topbar-arrow-btn" id="btnPrevPeriod" title="Período anterior">&#8249;</button>
-                <button type="button" class="topbar-nav-btn topbar-arrow-btn" id="btnNextPeriod" title="Próximo período">&#8250;</button>
-                <span class="current-period-label" id="currentPeriodLabel">Carregando...</span>
+            <div class="header-brand-wrap">
+                <span class="header-brand-title">RE<span class="brand-s-mirror">S</span>ENHA</span>
             </div>
         </div>
 
-        <div class="top-bar-right">
-            <div class="view-switcher" id="viewSwitcher" role="tablist" aria-label="Modo de visualização">
+        <div class="top-bar-right" id="headerCronogramaControls">
+            <div class="top-bar-center">
+                <button type="button" class="topbar-nav-btn" id="btnToday">Hoje</button>
+                <button type="button" class="topbar-nav-btn topbar-arrow-btn" id="btnPrevPeriod" title="Anterior">&#8249;</button>
+                <button type="button" class="topbar-nav-btn topbar-arrow-btn" id="btnNextPeriod" title="Próximo">&#8250;</button>
+                <span class="current-period-label" id="currentPeriodLabel">...</span>
+            </div>
+
+            <div class="view-switcher" id="viewSwitcher" role="tablist" aria-label="Visualização" style="margin-right:12px;">
                 <button type="button" data-view="day">Dia</button>
                 <button type="button" data-view="week" class="active">Semana</button>
                 <button type="button" data-view="month">Mês</button>
-            </div>
-
-            <div class="theme-dots" title="Cor de destaque (--color-highlight)">
-                <button type="button" class="preset-dot" style="background:#CE1522;" data-accent="#CE1522" title="Crimson (#CE1522)"></button>
-                <button type="button" class="preset-dot" style="background:#0078D4;" data-accent="#0078D4" title="Dynamics Blue (#0078D4)"></button>
-                <button type="button" class="preset-dot" style="background:#107C10;" data-accent="#107C10" title="Forest Green (#107C10)"></button>
-                <button type="button" class="preset-dot" style="background:#5C2D91;" data-accent="#5C2D91" title="Royal Purple (#5C2D91)"></button>
-                <button type="button" class="preset-dot" style="background:#D83B01;" data-accent="#D83B01" title="Burnt Orange (#D83B01)"></button>
-                <input type="color" id="accentColorPicker" value="#CE1522" title="Cor personalizada" style="width:20px; height:18px; border:1px solid #FFFFFF; background:none; cursor:pointer;">
-            </div>
-
-            <button type="button" class="sync-indicator" id="btnOpenSync" title="Configurar sincronização em tempo real">
-                <span class="sync-dot" id="syncDot"></span>
-                <span id="syncLabel">Local</span>
-            </button>
-
-            <div class="header-item" id="btnToggleDrawer" title="Abrir/fechar Banco de Possíveis Rolês">
-                <span id="drawerToggleLabel">ROLÊS (0)</span>
             </div>
         </div>
     </header>
 
     <!-- ======================================================================
-         MAIN CONTAINER: SIDEBAR + AGENDA + BANCO DE POSSÍVEIS ROLÊS
+         MAIN CONTAINER ERP: BARRA DE MÓDULOS (50px/250px) + WORKSPACE ATIVO
          ====================================================================== -->
     <div class="main-container">
 
-        <!-- BARRA LATERAL ESQUERDA -->
-        <aside class="sidebar calendar-sidebar" id="leftSidebar">
-            <div class="sidebar-section">
-                <div class="create-actions">
-                    <button type="button" class="btn-dynamics btn-dynamics-primary" id="btnNewResenha">
-                        + Nova Resenha (Período)
-                    </button>
-                    <button type="button" class="btn-dynamics btn-dynamics-dark" id="btnNewIdeaSidebar">
-                        + Possível Rolê / Ideia
-                    </button>
-                </div>
+        <!-- BARRA LATERAL ESQUERDA ERP (DYNAMICS UI) -->
+        <aside class="sidebar collapsed erp-sidebar" id="leftSidebar">
+            <div class="sidebar-toggle-btn" id="btnToggleSidebar" title="Expandir / recolher menu">
+                <div class="icon-wrapper"><div class="icon-square"></div></div>
+                <span class="nav-text">Recolher</span>
             </div>
 
-            <!-- MINI CALENDÁRIO -->
-            <div class="sidebar-section">
-                <div class="mini-cal-header">
-                    <span class="mini-cal-title" id="miniCalTitle">Mês</span>
-                    <div class="mini-cal-nav">
-                        <button type="button" id="miniCalPrev" title="Mês anterior">&#8249;</button>
-                        <button type="button" id="miniCalNext" title="Próximo mês">&#8250;</button>
+            <ul class="nav-list">
+                <li>
+                    <a href="#cronograma" class="nav-item active" id="navModCronograma" data-erp-mod="cronograma" title="Cronograma">
+                        <div class="icon-wrapper"><div class="icon-square"></div></div>
+                        <span class="nav-text">Cronograma</span>
+                    </a>
+                </li>
+            </ul>
+
+            <div class="erp-sidebar-footer">
+                <div class="nav-item erp-user-nav" id="navUserAccount" title="Conta Google">
+                    <div class="icon-wrapper">
+                        <div class="erp-avatar-box" id="sidebarUserAvatar">?</div>
                     </div>
+                    <span class="nav-text" id="sidebarUserName">Conta</span>
                 </div>
-                <div class="mini-cal-grid" id="miniCalGrid"></div>
-            </div>
-
-            <!-- MINHAS RESENHAS (VIAGENS, DATES, PERÍODOS) -->
-            <div class="sidebar-section" style="border-bottom:none; flex:1;">
-                <div class="sidebar-section-header">
-                    <span>Minhas Resenhas</span>
-                    <button type="button" class="btn-expand" id="btnExitFocusSidebar" style="display:none;">Ver Todas</button>
-                </div>
-                <p style="font-size:11px; color:var(--color-muted); margin-bottom:10px;">
-                    Crie uma viagem ou janela do dia e clique em <strong>Focar</strong> para montar o roteiro junto com o Banco de Rolês.
-                </p>
-                <div class="resenha-list" id="resenhaListContainer"></div>
+                <a href="#configuracoes" class="nav-item" id="navModSettings" data-erp-mod="settings" title="Configurações">
+                    <div class="icon-wrapper"><div class="icon-square"></div></div>
+                    <span class="nav-text">Configurações</span>
+                </a>
             </div>
         </aside>
 
-        <!-- ÁREA CENTRAL DA AGENDA -->
-        <main class="calendar-workspace">
+        <!-- MÓDULO 1: CRONOGRAMA -->
+        <div class="erp-module-shell" id="moduleCronograma">
+            <main class="calendar-workspace">
+                <!-- BARRA DE AÇÕES DO MÓDULO CRONOGRAMA -->
+                <div class="module-subbar">
+                    <div class="module-subbar-left">
+                        <button type="button" class="btn-dynamics btn-dynamics-primary btn-dynamics-sm" id="btnNewResenha">
+                            + Período
+                        </button>
+                        <button type="button" class="btn-dynamics btn-dynamics-dark btn-dynamics-sm" id="btnNewIdeaSidebar">
+                            + Atividade
+                        </button>
+                        <select id="toolbarPeriodSelect" class="subbar-select" title="Focar em um período">
+                            <option value="">Visão Geral (Todos os Períodos)</option>
+                        </select>
+                    </div>
+                    <div class="module-subbar-right">
+                        <span class="subbar-sync-tag" id="syncLabel">Online</span>
+                        <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnToggleDrawer">
+                            <span id="drawerToggleLabel">Atividades</span>
+                        </button>
+                    </div>
+                </div>
             <!-- FAIXA DE MODO FOCO (QUANDO UMA RESENHA ESTÁ ABERTA EM FOCO) -->
             <section class="focus-banner" id="focusBanner">
                 <div class="focus-banner-left">
@@ -275,18 +273,132 @@
 
             <div class="ideas-list" id="ideasList"></div>
         </aside>
+        </div> <!-- fim #moduleCronograma -->
+
+        <!-- MÓDULO CONFIGURAÇÕES (ACESSADO PELO CANTO INFERIOR ESQUERDO) -->
+        <section class="content-area erp-settings-view" id="moduleSettings" style="display:none;">
+            <div class="erp-settings-inner">
+                <h2 class="section-title">Configurações</h2>
+
+                <!-- 1. IDENTIFICAÇÃO DA CONTA GOOGLE -->
+                <div class="dashboard-box" style="margin-bottom:24px;">
+                    <div class="dashboard-box-header">
+                        <span>Conta Google</span>
+                        <span class="sync-dot online" id="syncDot" title="Conectado"></span>
+                    </div>
+                    <div class="dashboard-box-body">
+                        <div class="settings-account-row" id="authLoggedInBox">
+                            <div class="settings-account-info">
+                                <div class="settings-avatar-lg" id="settingsUserAvatar">?</div>
+                                <div>
+                                    <div class="settings-user-name" id="settingsUserName">Usuário</div>
+                                    <div class="settings-user-email" id="settingsUserEmail">—</div>
+                                </div>
+                            </div>
+                            <button type="button" class="btn-dynamics" id="btnGoogleLogout">Sair da Conta</button>
+                        </div>
+
+                        <div id="authLoggedOutBox" style="display:none;">
+                            <button type="button" class="btn-dynamics btn-dynamics-primary" id="btnGoogleLogin">
+                                Entrar com Google
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. COR DE DESTAQUE INDIVIDUAL DO USUÁRIO -->
+                <div class="dashboard-box" style="margin-bottom:24px;">
+                    <div class="dashboard-box-header">
+                        <span>Cor de Destaque</span>
+                        <span id="settingsAccentHex">#CE1522</span>
+                    </div>
+                    <div class="dashboard-box-body">
+                        <div class="settings-color-row">
+                            <button type="button" class="color-choice" style="background:#CE1522;" data-accent="#CE1522" title="Crimson (#CE1522)"></button>
+                            <button type="button" class="color-choice" style="background:#0078D4;" data-accent="#0078D4" title="Dynamics Blue (#0078D4)"></button>
+                            <button type="button" class="color-choice" style="background:#107C10;" data-accent="#107C10" title="Forest Green (#107C10)"></button>
+                            <button type="button" class="color-choice" style="background:#5C2D91;" data-accent="#5C2D91" title="Royal Purple (#5C2D91)"></button>
+                            <button type="button" class="color-choice" style="background:#D83B01;" data-accent="#D83B01" title="Burnt Orange (#D83B01)"></button>
+                            <label class="settings-custom-color-label">
+                                <span>Personalizada</span>
+                                <input type="color" id="accentColorPicker" value="#CE1522">
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. SALAS COMPARTILHADAS & CONVITES -->
+                <div class="dashboard-box" style="margin-bottom:24px;">
+                    <div class="dashboard-box-header">
+                        <span>Salas Compartilhadas</span>
+                        <span id="roomRoleBadge" style="font-size:10px; padding:2px 6px; border:1px solid #FFF;">DONO</span>
+                    </div>
+                    <div class="dashboard-box-body" style="display:flex; flex-direction:column; gap:16px;">
+                        <div class="form-grid-2">
+                            <div class="form-row" style="margin-bottom:0;">
+                                <label for="activeRoomSelect">Sala Ativa</label>
+                                <select id="activeRoomSelect"></select>
+                            </div>
+                            <div class="form-row" style="margin-bottom:0;">
+                                <label for="newRoomNameInput">Nova Sala</label>
+                                <div style="display:flex; gap:8px;">
+                                    <input type="text" id="newRoomNameInput" placeholder="Nome da sala">
+                                    <button type="button" class="btn-dynamics btn-dynamics-dark" id="btnCreateRoom" style="white-space:nowrap;">Criar</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="roomShareBox" style="display:flex; flex-direction:column; gap:12px; padding-top:12px; border-top:1px solid var(--color-hover);">
+                            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                                <button type="button" class="btn-dynamics btn-dynamics-primary btn-dynamics-sm" id="btnCopyInviteLink">
+                                    Copiar Link de Convite
+                                </button>
+                                <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnRotateInviteLink">
+                                    Invalidar Link Atual
+                                </button>
+                                <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnDeleteCurrentRoom" style="color:var(--color-danger); border-color:var(--color-danger);">
+                                    Excluir Sala
+                                </button>
+                            </div>
+                            <div>
+                                <label style="font-size:11px; font-weight:700; text-transform:uppercase; display:block; margin-bottom:6px;">Participantes</label>
+                                <div id="roomMembersList" style="display:flex; flex-direction:column; gap:6px;"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. DADOS / ARQUIVO -->
+                <div class="dashboard-box">
+                    <div class="dashboard-box-header">Dados</div>
+                    <div class="dashboard-box-body" style="display:flex; flex-wrap:wrap; gap:8px;">
+                        <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnExportJson">Exportar JSON</button>
+                        <label class="btn-dynamics btn-dynamics-sm" style="cursor:pointer; margin:0;">
+                            Importar JSON
+                            <input type="file" id="importJsonInput" accept="application/json" style="display:none;">
+                        </label>
+                        <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnLoadDemoData">
+                            Carregar Exemplo
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
     </div>
 
     <!-- NAVEGAÇÃO MOBILE INFERIOR (DYNAMICS UI <= 768px) -->
     <nav class="bottom-nav-mobile">
-        <div class="bottom-nav-item" id="mobileBtnSidebar" title="Resenhas e Mini Calendário">
-            <span style="font-size:11px; font-weight:700; text-transform:uppercase;">Resenhas</span>
+        <div class="bottom-nav-item" id="mobileBtnSidebar" title="Módulos">
+            <div class="icon-square"></div>
         </div>
-        <div class="bottom-nav-item" id="mobileBtnNewIdea" title="Novo Rolê">
-            <span style="font-size:11px; font-weight:700; text-transform:uppercase;">+ Criar</span>
+        <div class="bottom-nav-item" id="mobileBtnNewIdea" title="Nova Atividade">
+            <span style="font-size:16px; font-weight:700;">+</span>
         </div>
-        <div class="bottom-nav-item" id="mobileBtnDrawer" title="Banco de Rolês">
-            <span style="font-size:11px; font-weight:700; text-transform:uppercase;">Banco de Rolês</span>
+        <div class="bottom-nav-item" id="mobileBtnDrawer" title="Atividades">
+            <span style="font-size:11px; font-weight:700; text-transform:uppercase;">Atividades</span>
+        </div>
+        <div class="bottom-nav-item" id="mobileBtnSettings" title="Configurações">
+            <div class="icon-square"></div>
         </div>
     </nav>
 
@@ -548,126 +660,6 @@
                     </label>
                     <div id="slotQuickPickList" style="display:flex; flex-direction:column; gap:6px; max-height:210px; overflow-y:auto;"></div>
                 </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ======================================================================
-         MODAL 4: LOGIN GOOGLE, SALAS COMPARTILHADAS & BACKUP JSON
-         ====================================================================== -->
-    <div class="modal-overlay" id="syncModal">
-        <div class="modal-box modal-box-lg">
-            <div class="modal-header">
-                <span>Conta Google &amp; Salas Compartilhadas</span>
-                <span style="cursor:pointer; font-size:18px;" data-close-modal>&times;</span>
-            </div>
-            <div class="modal-body">
-
-                <!-- AVISO DE CONVITE PENDENTE -->
-                <div class="dashboard-box" id="pendingInviteBanner" style="display:none; border-color:var(--color-highlight);">
-                    <div class="dashboard-box-header" style="background:var(--color-highlight);">
-                        <span>Convite de Cronograma Recebido!</span>
-                    </div>
-                    <div class="dashboard-box-body">
-                        Você abriu um link de convite para colaborar em uma sala. Entre com sua conta Google abaixo para liberar o acesso automaticamente.
-                    </div>
-                </div>
-
-                <!-- VISÃO DESLOGADO (LOGIN GOOGLE) -->
-                <div class="dashboard-box" id="authLoggedOutBox">
-                    <div class="dashboard-box-header">
-                        <span>Sincronização Segura (Google Login)</span>
-                        <span style="font-size:10px; padding:2px 6px; border:1px solid #FFF;">MODO LOCAL</span>
-                    </div>
-                    <div class="dashboard-box-body" style="display:flex; flex-direction:column; gap:14px;">
-                        <p style="font-size:13px; color:var(--color-text);">
-                            Entre com sua conta <strong>Google</strong> para salvar seus cronogramas na nuvem em tempo real e criar salas privadas (por exemplo: uma sala só com seu namorado e outra sala com seus amigos).
-                        </p>
-                        <p style="font-size:11px; color:var(--color-muted);">
-                            Acesso anônimo bloqueado no banco de dados (Row Level Security): apenas pessoas autenticadas que receberem o seu link de convite podem ver ou editar uma sala.
-                        </p>
-                        <div>
-                            <button type="button" class="btn-dynamics btn-dynamics-primary" id="btnGoogleLogin" style="padding:10px 20px;">
-                                Entrar com Google &rarr;
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- VISÃO LOGADO (GESTÃO DE SALAS E MEMBROS) -->
-                <div class="dashboard-box" id="authLoggedInBox" style="display:none;">
-                    <div class="dashboard-box-header">
-                        <span id="authUserSummary">Logado com Google</span>
-                        <button type="button" class="topbar-nav-btn" id="btnGoogleLogout" style="height:24px; font-size:10px;">Sair da Conta</button>
-                    </div>
-                    <div class="dashboard-box-body" style="display:flex; flex-direction:column; gap:16px;">
-
-                        <!-- SELETOR DE SALA ATIVA -->
-                        <div class="form-row" style="margin-bottom:0;">
-                            <label for="activeRoomSelect">Sala / Cronograma Ativo</label>
-                            <select id="activeRoomSelect"></select>
-                        </div>
-
-                        <!-- CRIAR NOVA SALA -->
-                        <div class="form-row" style="margin-bottom:0;">
-                            <label for="newRoomNameInput">Criar Nova Sala Isolada</label>
-                            <div style="display:flex; gap:8px;">
-                                <input type="text" id="newRoomNameInput" placeholder="Ex: Viagem da Galera, Cronograma Casal...">
-                                <button type="button" class="btn-dynamics btn-dynamics-dark" id="btnCreateRoom" style="white-space:nowrap;">
-                                    + Criar Sala
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- LINK DE CONVITE DA SALA ATIVA -->
-                        <div id="roomShareBox" style="border:1px solid var(--color-border); padding:12px; background:var(--color-surface); display:flex; flex-direction:column; gap:10px;">
-                            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-                                <strong style="font-size:12px; text-transform:uppercase;">Convidar Amigos para Esta Sala</strong>
-                                <span id="roomRoleBadge" style="font-size:10px; font-weight:700; text-transform:uppercase; padding:2px 6px; border:1px solid var(--color-border); background:var(--color-bg);">DONO</span>
-                            </div>
-                            <p style="font-size:11px; color:var(--color-muted);">
-                                Quem abrir este link fará login com o Google e entrará somente nesta sala:
-                            </p>
-                            <div style="display:flex; flex-wrap:wrap; gap:8px;">
-                                <button type="button" class="btn-dynamics btn-dynamics-primary btn-dynamics-sm" id="btnCopyInviteLink">
-                                    Copiar Link de Convite
-                                </button>
-                                <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnRotateInviteLink" title="Invalida o link antigo para novos acessos">
-                                    Invalidar Link e Gerar Novo
-                                </button>
-                                <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnDeleteCurrentRoom" style="color:var(--color-danger); border-color:var(--color-danger);">
-                                    Excluir Sala
-                                </button>
-                            </div>
-
-                            <!-- LISTA DE PARTICIPANTES -->
-                            <div style="margin-top:4px;">
-                                <label style="font-size:11px; font-weight:700; text-transform:uppercase; display:block; margin-bottom:6px;">
-                                    Participantes com Acesso:
-                                </label>
-                                <div id="roomMembersList" style="display:flex; flex-direction:column; gap:6px;"></div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- BACKUP LOCAL -->
-                <div class="dashboard-box">
-                    <div class="dashboard-box-header">Backup em Arquivo &amp; Dados de Exemplo</div>
-                    <div class="dashboard-box-body" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-                        <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnExportJson">Exportar JSON</button>
-                        <label class="btn-dynamics btn-dynamics-sm" style="cursor:pointer; margin:0;">
-                            Importar JSON
-                            <input type="file" id="importJsonInput" accept="application/json" style="display:none;">
-                        </label>
-                        <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnLoadDemoData">
-                            Restaurar Roteiro de Exemplo
-                        </button>
-                    </div>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn-dynamics" data-close-modal>Fechar</button>
             </div>
         </div>
     </div>

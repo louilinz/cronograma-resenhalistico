@@ -16,6 +16,7 @@
     let hooks = {
         getState: () => ({}),
         applyRemoteState: () => {},
+        applyUserAccent: () => {},
         notify: () => {}
     };
 
@@ -58,6 +59,23 @@
         return meta.full_name || meta.name || (user.email ? user.email.split('@')[0] : 'Usuário');
     }
 
+    function getUserAvatarUrl(user) {
+        if (!user) return '';
+        const meta = user.user_metadata || {};
+        return meta.avatar_url || meta.picture || '';
+    }
+
+    function renderAvatarInto(el, user) {
+        if (!el) return;
+        const pic = getUserAvatarUrl(user);
+        const name = getUserDisplayName(user);
+        const initial = (name.trim()[0] || '?').toUpperCase();
+        if (pic) {
+            el.innerHTML = `<img src="${escapeHtml(pic)}" alt="${escapeHtml(name)}" referrerpolicy="no-referrer">`;
+        } else {
+            el.textContent = initial;
+        }
+    }
     function setSyncUiStatus(mode, labelText) {
         const dot = document.getElementById('syncDot');
         const lbl = document.getElementById('syncLabel');
@@ -134,10 +152,6 @@
 
     function updatePendingInviteBanner() {
         const pending = localStorage.getItem(PENDING_INVITE_KEY);
-        const banner = document.getElementById('pendingInviteBanner');
-        if (banner) {
-            banner.style.display = (pending && !currentUser) ? 'flex' : 'none';
-        }
         const landingInvite = document.getElementById('landingInviteNotice');
         if (landingInvite) {
             landingInvite.style.display = (pending && !currentUser) ? 'block' : 'none';
@@ -183,18 +197,26 @@
 
         if (!currentUser) {
             setLandingGate(true);
-            loggedOutBox.style.display = 'flex';
-            loggedInBox.style.display = 'none';
-            setSyncUiStatus('local', 'Entrar (Google)');
+            if (loggedOutBox) loggedOutBox.style.display = 'block';
+            if (loggedInBox) loggedInBox.style.display = 'none';
+            setSyncUiStatus('local', 'Offline');
             return;
         }
 
         setLandingGate(false);
-        loggedOutBox.style.display = 'none';
-        loggedInBox.style.display = 'flex';
+        if (loggedOutBox) loggedOutBox.style.display = 'none';
+        if (loggedInBox) loggedInBox.style.display = 'flex';
 
-        const summary = document.getElementById('authUserSummary');
-        summary.textContent = `${getUserDisplayName(currentUser)} (${currentUser.email || ''})`;
+        const displayName = getUserDisplayName(currentUser);
+        renderAvatarInto(document.getElementById('sidebarUserAvatar'), currentUser);
+        renderAvatarInto(document.getElementById('settingsUserAvatar'), currentUser);
+
+        const sbName = document.getElementById('sidebarUserName');
+        if (sbName) sbName.textContent = displayName;
+        const stName = document.getElementById('settingsUserName');
+        if (stName) stName.textContent = displayName;
+        const stEmail = document.getElementById('settingsUserEmail');
+        if (stEmail) stEmail.textContent = currentUser.email || '';
 
         const select = document.getElementById('activeRoomSelect');
         select.innerHTML = '';
@@ -291,6 +313,9 @@
         if (isBootstrappingAuth) return;
         isBootstrappingAuth = true;
         currentUser = user;
+        if (user?.user_metadata?.accent_color) {
+            hooks.applyUserAccent(user.user_metadata.accent_color);
+        }
         setSyncUiStatus('syncing', 'Sincronizando...');
 
         try {
@@ -474,13 +499,17 @@
         }, 320);
     }
 
-    function bindModalEvents() {
-        document.getElementById('btnOpenSync').addEventListener('click', () => {
-            renderAuthModalState();
-            document.getElementById('syncModal').classList.add('open');
-        });
+    async function saveUserAccent(hex) {
+        if (!supaClient || !currentUser || !hex) return;
+        try {
+            await supaClient.auth.updateUser({
+                data: { accent_color: hex }
+            });
+        } catch (_) {}
+    }
 
-        // Login com Google via Supabase OAuth (Modal e Página Inicial Split-Screen)
+    function bindModalEvents() {
+        // Login com Google via Supabase OAuth (Configurações e Página Inicial Split-Screen)
         const triggerGoogleLogin = async () => {
             showLandingError('');
             if (!supaClient) {
@@ -680,6 +709,7 @@
 
     window.CronogramaSync = {
         init,
-        pushState
+        pushState,
+        saveUserAccent
     };
 })();

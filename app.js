@@ -7,6 +7,7 @@
     'use strict';
 
     const STORAGE_KEY = 'cronograma_resenhalistico_v1';
+    const USER_ACCENT_KEY = 'rezenha_personal_accent_v1';
     const HOUR_HEIGHT = 56; // deve corresponder a --hour-height no CSS
     const SNAP_MINUTES = 15;
 
@@ -42,10 +43,11 @@
 
     // Estado de UI (local ao dispositivo)
     const ui = {
+        activeErpModule: 'cronograma', // 'cronograma' | 'settings'
+        userAccent: localStorage.getItem(USER_ACCENT_KEY) || '#CE1522',
         view: 'week',               // 'day' | 'week' | 'month'
         cursorDate: startOfDay(new Date()),
-        miniCalMonth: startOfMonth(new Date()),
-        focusedResenhaId: null,     // ID da Resenha em Modo Foco (ou null = Agenda Geral)
+        focusedResenhaId: null,     // ID do Período em Modo Foco (ou null = Visão Geral)
         drawerTab: 'unscheduled',   // 'unscheduled' | 'all' | 'starred'
         drawerFilterResenha: 'ALL', // 'ALL' | 'NONE' | resenhaId
         drawerSearch: '',
@@ -422,7 +424,6 @@
 
     function commitState(skipSyncPush) {
         saveLocalOnly(state);
-        applyAccentVisual(state.accentColor);
         renderAll();
         if (!skipSyncPush && window.CronogramaSync) {
             window.CronogramaSync.pushState(state);
@@ -486,9 +487,43 @@
 
     function applyAccentVisual(hex) {
         const upper = (hex || '#CE1522').toUpperCase();
+        ui.userAccent = upper;
         document.documentElement.style.setProperty('--color-highlight', upper);
         const picker = document.getElementById('accentColorPicker');
         if (picker) picker.value = upper;
+        const hexLbl = document.getElementById('settingsAccentHex');
+        if (hexLbl) hexLbl.textContent = upper;
+        document.querySelectorAll('#moduleSettings [data-accent]').forEach(btn => {
+            btn.classList.toggle('selected', btn.dataset.accent.toUpperCase() === upper);
+        });
+    }
+
+    function setPersonalAccent(hex, syncToProfile = true) {
+        const upper = (hex || '#CE1522').toUpperCase();
+        localStorage.setItem(USER_ACCENT_KEY, upper);
+        applyAccentVisual(upper);
+        if (syncToProfile && window.CronogramaSync && typeof window.CronogramaSync.saveUserAccent === 'function') {
+            window.CronogramaSync.saveUserAccent(upper);
+        }
+    }
+
+    function switchErpModule(modName) {
+        ui.activeErpModule = modName === 'settings' ? 'settings' : 'cronograma';
+        const isCron = ui.activeErpModule === 'cronograma';
+
+        document.getElementById('moduleCronograma').style.display = isCron ? 'flex' : 'none';
+        document.getElementById('moduleSettings').style.display = isCron ? 'none' : 'block';
+        document.getElementById('headerCronogramaControls').style.display = isCron ? 'flex' : 'none';
+
+        document.getElementById('navModCronograma').classList.toggle('active', isCron);
+        document.getElementById('navModSettings').classList.toggle('active', !isCron);
+
+        if (window.innerWidth <= 768) {
+            document.getElementById('leftSidebar').classList.remove('mobile-open');
+        }
+        if (isCron) {
+            renderAll();
+        }
     }
 
     // ======================================================================
@@ -565,8 +600,7 @@
         }
 
         renderTopBar();
-        renderMiniCalendar();
-        renderSidebarResenhas();
+        renderToolbarPeriodSelect();
         renderFocusBanner();
         renderDrawerControlsAndList();
 
@@ -623,110 +657,17 @@
         }
     }
 
-    function renderMiniCalendar() {
-        const titleEl = document.getElementById('miniCalTitle');
-        const gridEl = document.getElementById('miniCalGrid');
-        const mDate = ui.miniCalMonth;
-        titleEl.textContent = `${MONTHS_PT[mDate.getMonth()]} ${mDate.getFullYear()}`;
-
-        gridEl.innerHTML = '';
-        MINI_DOW_PT.forEach(d => {
-            const dowEl = document.createElement('div');
-            dowEl.className = 'mini-cal-dow';
-            dowEl.textContent = d;
-            gridEl.appendChild(dowEl);
-        });
-
-        const firstDay = new Date(mDate.getFullYear(), mDate.getMonth(), 1);
-        const startGrid = addDays(firstDay, -firstDay.getDay());
-        const todayStr = toDateStr(new Date());
-        const cursorStr = toDateStr(ui.cursorDate);
-
-        for (let i = 0; i < 42; i++) {
-            const cellDate = addDays(startGrid, i);
-            const dStr = toDateStr(cellDate);
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'mini-cal-day';
-            if (cellDate.getMonth() !== mDate.getMonth()) btn.classList.add('other-month');
-            if (dStr === todayStr) btn.classList.add('is-today');
-            else if (dStr === cursorStr) btn.classList.add('is-selected');
-
-            const hasRes = state.resenhas.some(r => r.visible !== false && getResenhaWindowForDate(r, dStr));
-            const hasIdea = state.ideas.some(id => id.scheduledDate === dStr);
-            if (hasRes || hasIdea) btn.classList.add('has-resenha');
-
-            btn.textContent = cellDate.getDate();
-            btn.addEventListener('click', () => {
-                ui.cursorDate = startOfDay(cellDate);
-                renderAll();
-            });
-            gridEl.appendChild(btn);
-        }
-    }
-
-    function renderSidebarResenhas() {
-        const container = document.getElementById('resenhaListContainer');
-        const exitBtn = document.getElementById('btnExitFocusSidebar');
-        exitBtn.style.display = ui.focusedResenhaId ? 'inline-block' : 'none';
-
-        if (!state.resenhas.length) {
-            container.innerHTML = `<div class="empty-state-box">Nenhuma Resenha criada ainda. Clique em <strong>+ Nova Resenha</strong> para definir uma viagem ou um dia especial!</div>`;
-            return;
-        }
-
+    function renderToolbarPeriodSelect() {
+        const sel = document.getElementById('toolbarPeriodSelect');
+        if (!sel) return;
         const sorted = [...state.resenhas].sort((a, b) => (a.startDateTime || '').localeCompare(b.startDateTime || ''));
-        container.innerHTML = '';
-
+        sel.innerHTML = `<option value="">Visão Geral (Todos os Períodos)</option>`;
         sorted.forEach(r => {
-            const isFocused = ui.focusedResenhaId === r.id;
-            const isVisible = r.visible !== false;
-            const linkedCount = state.ideas.filter(i => i.resenhaId === r.id).length;
-
-            const card = document.createElement('div');
-            card.className = 'resenha-card-mini' + (isFocused ? ' focused' : '');
-
-            card.innerHTML = `
-                <div class="resenha-mini-top">
-                    <div class="resenha-color-check" data-action="toggle-vis" title="Mostrar/ocultar na agenda"
-                         style="background:${isVisible ? escapeHtml(r.color || '#CE1522') : 'transparent'}; border-color:${escapeHtml(r.color || '#CE1522')};">
-                        ${isVisible ? '&#10003;' : ''}
-                    </div>
-                    <div class="resenha-mini-info">
-                        <div class="resenha-mini-title">${escapeHtml(r.title)}</div>
-                        <div class="resenha-mini-dates">${escapeHtml(formatResenhaRange(r.startDateTime, r.endDateTime))}</div>
-                        <div class="resenha-mini-dates">${linkedCount} rolê(s) vinculado(s)</div>
-                    </div>
-                </div>
-                <div class="resenha-mini-actions">
-                    <button type="button" class="btn-dynamics btn-dynamics-sm ${isFocused ? 'btn-dynamics-dark' : 'btn-dynamics-primary'}" data-action="focus">
-                        ${isFocused ? 'Sair do Foco' : 'Focar Roteiro'}
-                    </button>
-                    <button type="button" class="btn-dynamics btn-dynamics-sm" data-action="edit" style="flex:0 0 auto;">
-                        Editar
-                    </button>
-                </div>
-            `;
-
-            card.querySelector('[data-action="toggle-vis"]').addEventListener('click', () => {
-                r.visible = !isVisible;
-                r.updatedAt = Date.now();
-                commitState();
-            });
-
-            card.querySelector('[data-action="focus"]').addEventListener('click', () => {
-                if (isFocused) {
-                    exitFocusMode();
-                } else {
-                    enterFocusMode(r.id);
-                }
-            });
-
-            card.querySelector('[data-action="edit"]').addEventListener('click', () => {
-                openResenhaModal(r.id);
-            });
-
-            container.appendChild(card);
+            const opt = document.createElement('option');
+            opt.value = r.id;
+            opt.textContent = `Foco: ${r.title}`;
+            if (ui.focusedResenhaId === r.id) opt.selected = true;
+            sel.appendChild(opt);
         });
     }
 
@@ -737,7 +678,6 @@
         if (ui.view === 'month') ui.view = 'week';
         const startD = parseLocalDateTime(r.startDateTime);
         ui.cursorDate = startOfDay(startD);
-        ui.miniCalMonth = startOfMonth(startD);
         ui.drawerFilterResenha = r.id;
         ui.hasAutoScrolled = false;
 
@@ -1453,9 +1393,9 @@
             btn.classList.toggle('active', btn.dataset.tab === ui.drawerTab);
         });
 
-        // Contador do topo (ideias ainda no banco)
+        // Contador de atividades não agendadas
         const unscheduledTotal = state.ideas.filter(i => !i.scheduledDate).length;
-        document.getElementById('drawerToggleLabel').textContent = `ROLÊS (${unscheduledTotal})`;
+        document.getElementById('drawerToggleLabel').textContent = `Atividades (${unscheduledTotal})`;
 
         const query = ui.drawerSearch.trim().toLowerCase();
         const filtered = state.ideas.filter(idea => {
@@ -1791,7 +1731,7 @@
             document.getElementById('resenhaEnd').value = toDateTimeLocalValue(e);
         }
 
-        renderColorSwatches(existing ? (existing.color || '#CE1522') : state.accentColor || '#CE1522');
+        renderColorSwatches(existing ? (existing.color || '#CE1522') : ui.userAccent || '#CE1522');
 
         const linksList = document.getElementById('resenhaLinksList');
         linksList.innerHTML = '';
@@ -1945,15 +1885,35 @@
         document.getElementById('btnToggleDrawer').addEventListener('click', toggleDrawer);
         document.getElementById('btnCloseDrawer').addEventListener('click', toggleDrawer);
 
+        // Navegação de Módulos ERP (Cronograma / Configurações)
+        document.getElementById('navModCronograma').addEventListener('click', (e) => {
+            e.preventDefault();
+            switchErpModule('cronograma');
+        });
+        document.getElementById('navModSettings').addEventListener('click', (e) => {
+            e.preventDefault();
+            switchErpModule('settings');
+        });
+        document.getElementById('navUserAccount').addEventListener('click', () => {
+            switchErpModule('settings');
+        });
+
         // Mobile bottom bar
         document.getElementById('mobileBtnSidebar').addEventListener('click', () => {
             document.getElementById('ideasDrawer').classList.add('collapsed');
             document.getElementById('leftSidebar').classList.toggle('mobile-open');
         });
-        document.getElementById('mobileBtnNewIdea').addEventListener('click', () => openIdeaModal());
+        document.getElementById('mobileBtnNewIdea').addEventListener('click', () => {
+            switchErpModule('cronograma');
+            openIdeaModal();
+        });
         document.getElementById('mobileBtnDrawer').addEventListener('click', () => {
+            switchErpModule('cronograma');
             document.getElementById('leftSidebar').classList.remove('mobile-open');
             document.getElementById('ideasDrawer').classList.toggle('collapsed');
+        });
+        document.getElementById('mobileBtnSettings').addEventListener('click', () => {
+            switchErpModule('settings');
         });
 
         // Navegação Hoje / Anterior / Próximo
@@ -1961,7 +1921,6 @@
             if (ui.focusedResenhaId) exitFocusMode();
             const now = startOfDay(new Date());
             ui.cursorDate = now;
-            ui.miniCalMonth = startOfMonth(now);
             renderAll();
             scrollToHour(Math.max(0, new Date().getHours() - 1));
         });
@@ -1969,13 +1928,11 @@
         document.getElementById('btnPrevPeriod').addEventListener('click', () => navigatePeriod(-1));
         document.getElementById('btnNextPeriod').addEventListener('click', () => navigatePeriod(1));
 
-        document.getElementById('miniCalPrev').addEventListener('click', () => {
-            ui.miniCalMonth = new Date(ui.miniCalMonth.getFullYear(), ui.miniCalMonth.getMonth() - 1, 1);
-            renderMiniCalendar();
-        });
-        document.getElementById('miniCalNext').addEventListener('click', () => {
-            ui.miniCalMonth = new Date(ui.miniCalMonth.getFullYear(), ui.miniCalMonth.getMonth() + 1, 1);
-            renderMiniCalendar();
+        // Seletor de Período em Foco na subbar do Cronograma
+        document.getElementById('toolbarPeriodSelect').addEventListener('change', (e) => {
+            const val = e.target.value;
+            if (!val) exitFocusMode();
+            else enterFocusMode(val);
         });
 
         // Seletor Dia / Semana / Mês
@@ -1986,16 +1943,20 @@
             });
         });
 
-        // Cores de destaque Dynamics UI
-        document.querySelectorAll('[data-accent]').forEach(dot => {
+        // Cor de destaque individual do usuário (exclusivamente em Configurações)
+        document.querySelectorAll('#moduleSettings [data-accent]').forEach(dot => {
             dot.addEventListener('click', () => {
-                state.accentColor = dot.dataset.accent;
-                commitState();
+                setPersonalAccent(dot.dataset.accent, true);
             });
         });
+        let colorDebounce = null;
         document.getElementById('accentColorPicker').addEventListener('input', (e) => {
-            state.accentColor = e.target.value;
-            commitState();
+            applyAccentVisual(e.target.value);
+            localStorage.setItem(USER_ACCENT_KEY, e.target.value.toUpperCase());
+            if (colorDebounce) clearTimeout(colorDebounce);
+            colorDebounce = setTimeout(() => {
+                setPersonalAccent(e.target.value, true);
+            }, 400);
         });
 
         // Botões de criação e foco
@@ -2003,7 +1964,6 @@
         document.getElementById('btnNewIdeaSidebar').addEventListener('click', () => openIdeaModal());
         document.getElementById('btnNewIdeaDrawer').addEventListener('click', () => openIdeaModal());
         document.getElementById('btnExitFocus').addEventListener('click', exitFocusMode);
-        document.getElementById('btnExitFocusSidebar').addEventListener('click', exitFocusMode);
         document.getElementById('btnEditFocusedResenha').addEventListener('click', () => {
             if (ui.focusedResenhaId) openResenhaModal(ui.focusedResenhaId);
         });
@@ -2253,7 +2213,6 @@
         } else {
             ui.cursorDate = addDays(ui.cursorDate, dir * 7);
         }
-        ui.miniCalMonth = startOfMonth(ui.cursorDate);
         renderAll();
     }
 
@@ -2265,7 +2224,7 @@
         if (window.innerWidth <= 1024) {
             document.getElementById('ideasDrawer').classList.add('collapsed');
         }
-        applyAccentVisual(state.accentColor);
+        applyAccentVisual(ui.userAccent);
         bindEvents();
         renderAll();
 
@@ -2277,11 +2236,13 @@
                         ? normalizeState(remotePayload)
                         : mergePayloads(state, remotePayload);
                     saveLocalOnly(state);
-                    applyAccentVisual(state.accentColor);
                     renderAll();
                     if (authorName) {
-                        showToast(`Sincronizado em tempo real (${authorName})`);
+                        showToast(`Sincronizado (${authorName})`);
                     }
+                },
+                applyUserAccent: (hex) => {
+                    if (hex) setPersonalAccent(hex, false);
                 },
                 notify: showToast
             });

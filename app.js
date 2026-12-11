@@ -11,24 +11,15 @@
     const HOUR_HEIGHT = 56; // deve corresponder a --hour-height no CSS
     const SNAP_MINUTES = 15;
 
-    const RESENHA_COLORS = [
-        '#CE1522', // Crimson (Dynamics default)
-        '#0078D4', // Dynamics Blue
-        '#107C10', // Forest Green
-        '#5C2D91', // Royal Purple
-        '#D83B01', // Burnt Orange
-        '#0F766E', // Teal
-        '#B45309', // Amber
-        '#111111'  // Pure Black
-    ];
-
     const CATEGORY_COLORS = {
         'Gastronomia': '#D83B01',
         'Passeio': '#107C10',
+        'Encontro': '#CE1522',
         'Date': '#CE1522',
         'Cultura': '#5C2D91',
         'Aventura': '#0078D4',
         'Noite': '#111111',
+        'Descanso': '#0F766E',
         'Relax': '#0F766E',
         'Outro': '#555555'
     };
@@ -45,14 +36,12 @@
     const ui = {
         activeErpModule: 'cronograma', // 'cronograma' | 'settings'
         userAccent: localStorage.getItem(USER_ACCENT_KEY) || '#CE1522',
-        view: 'week',               // 'day' | 'week' | 'month'
+        view: window.innerWidth <= 640 ? 'day' : 'week',
         cursorDate: startOfDay(new Date()),
-        focusedResenhaId: null,     // ID do Período em Modo Foco (ou null = Visão Geral)
+        focusedResenhaId: null,     // ID do Período em Modo Foco (ou null = Todos)
         drawerTab: 'unscheduled',   // 'unscheduled' | 'all' | 'starred'
         drawerFilterResenha: 'ALL', // 'ALL' | 'NONE' | resenhaId
         drawerSearch: '',
-        modalPhotosBuffer: [],
-        ideaPhotosBuffer: [],
         pendingSlot: null,          // { dateStr, startMin, endMin }
         hasAutoScrolled: false
     };
@@ -143,6 +132,58 @@
         }
         const eDay = `${pad2(e.getDate())} ${MONTHS_SHORT_PT[e.getMonth()]}`;
         return `${sDay} ${sTime} → ${eDay} ${eTime}`;
+    }
+
+    function hexToHsl(hex) {
+        const clean = (hex || '#CE1522').replace('#', '');
+        const r = parseInt(clean.slice(0, 2), 16) / 255;
+        const g = parseInt(clean.slice(2, 4), 16) / 255;
+        const b = parseInt(clean.slice(4, 6), 16) / 255;
+        const max = Math.max(r, g, b);
+        const min = Math.min(r, g, b);
+        let h = 0;
+        let s = 0;
+        const l = (max + min) / 2;
+        if (max !== min) {
+            const d = max - min;
+            s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+            switch (max) {
+                case r: h = ((g - b) / d + (g < b ? 6 : 0)) / 6; break;
+                case g: h = ((b - r) / d + 2) / 6; break;
+                default: h = ((r - g) / d + 4) / 6; break;
+            }
+        }
+        return [Math.round(h * 360), Math.round(s * 100), Math.round(l * 100)];
+    }
+
+    function hslToHex(h, s, l) {
+        const hh = ((h % 360) + 360) % 360;
+        const ss = Math.max(0, Math.min(100, s)) / 100;
+        const ll = Math.max(0, Math.min(100, l)) / 100;
+        const a = ss * Math.min(ll, 1 - ll);
+        const f = (n) => {
+            const k = (n + hh / 30) % 12;
+            const c = ll - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+            return Math.round(255 * c).toString(16).padStart(2, '0');
+        };
+        return `#${f(0)}${f(8)}${f(4)}`.toUpperCase();
+    }
+
+    // Gera paleta dinâmica análoga e complementar baseada na cor escolhida pelo usuário
+    function generateHarmoniousPalette(baseHex) {
+        const [h, rawS, rawL] = hexToHsl(baseHex);
+        const s = Math.max(48, Math.min(86, rawS || 70));
+        const l = Math.max(30, Math.min(52, rawL || 42));
+        return [
+            { hex: (baseHex || '#CE1522').toUpperCase(), label: 'Cor principal' },
+            { hex: hslToHex(h + 26, s, l), label: 'Análoga (+26°)' },
+            { hex: hslToHex(h - 26, s, l), label: 'Análoga (-26°)' },
+            { hex: hslToHex(h, s, Math.max(22, l - 14)), label: 'Tom escuro' },
+            { hex: hslToHex(h + 180, s, l), label: 'Complementar' },
+            { hex: hslToHex(h + 152, s, l), label: 'Complementar dividida A' },
+            { hex: hslToHex(h + 208, s, l), label: 'Complementar dividida B' },
+            { hex: '#111111', label: 'Neutro' }
+        ];
     }
 
     function hexToRgba(hex, alpha) {
@@ -457,11 +498,16 @@
         const sel = document.getElementById('toolbarPeriodSelect');
         if (!sel) return;
         const sorted = [...state.resenhas].sort((a, b) => (a.startDateTime || '').localeCompare(b.startDateTime || ''));
-        sel.innerHTML = `<option value="">Visão Geral (Todos os Períodos)</option>`;
+        if (!sorted.length) {
+            sel.style.display = 'none';
+            return;
+        }
+        sel.style.display = '';
+        sel.innerHTML = `<option value="">Todos</option>`;
         sorted.forEach(r => {
             const opt = document.createElement('option');
             opt.value = r.id;
-            opt.textContent = `Foco: ${r.title}`;
+            opt.textContent = r.title;
             if (ui.focusedResenhaId === r.id) opt.selected = true;
             sel.appendChild(opt);
         });
@@ -477,7 +523,7 @@
         ui.drawerFilterResenha = r.id;
         ui.hasAutoScrolled = false;
 
-        // Abre a gaveta de rolês automaticamente em desktop para facilitar o drag & drop
+        // Abre a gaveta de atividades automaticamente em desktop para facilitar o drag & drop
         if (window.innerWidth > 1024) {
             document.getElementById('ideasDrawer').classList.remove('collapsed');
         }
@@ -503,24 +549,26 @@
         document.getElementById('focusColorBar').style.background = focused.color || 'var(--color-highlight)';
         document.getElementById('focusTitle').textContent = focused.title;
 
-        const linkedIdeas = state.ideas.filter(i => i.resenhaId === focused.id);
-        const scheduledCount = linkedIdeas.filter(i => i.scheduledDate).length;
-        const bankCount = linkedIdeas.length - scheduledCount;
-
         const metaParts = [
-            `<span><strong>Período:</strong> ${escapeHtml(formatResenhaRange(focused.startDateTime, focused.endDateTime))}</span>`
+            `<span>${escapeHtml(formatResenhaRange(focused.startDateTime, focused.endDateTime))}</span>`
         ];
         if (focused.location) {
-            metaParts.push(`<span><strong>Local:</strong> ${escapeHtml(focused.location)}</span>`);
-        }
-        metaParts.push(`<span><strong>Roteiro:</strong> ${scheduledCount} na grade • ${bankCount} no banco de ideias</span>`);
-        if (focused.photos && focused.photos.length) {
-            metaParts.push(`<span><strong>Fotos:</strong> ${focused.photos.length} anexada(s)</span>`);
+            metaParts.push(`<span>${escapeHtml(focused.location)}</span>`);
         }
         if (focused.description) {
             metaParts.push(`<span>${escapeHtml(focused.description)}</span>`);
         }
         document.getElementById('focusMeta').innerHTML = metaParts.join(' &bull; ');
+
+        const albumBtn = document.getElementById('btnFocusGooglePhotos');
+        if (albumBtn) {
+            if (focused.albumUrl) {
+                albumBtn.href = focused.albumUrl;
+                albumBtn.style.display = 'inline-flex';
+            } else {
+                albumBtn.style.display = 'none';
+            }
+        }
 
         const linksBar = document.getElementById('focusLinksBar');
         linksBar.innerHTML = '';
@@ -743,11 +791,11 @@
                 col.appendChild(nowLine);
             }
 
-            // Eventos / Sub-resenhas agendadas neste dia
+            // Eventos / Atividades agendadas neste dia
             const dayIdeas = state.ideas.filter(idea => {
                 if (idea.scheduledDate !== dStr || !idea.startTime) return false;
                 if (focused && idea.resenhaId && idea.resenhaId !== focused.id) {
-                    // Em modo foco, mostra os rolês da resenha focada + rolês gerais que caem naquele dia
+                    // Em modo foco, mostra as atividades do período focado + atividades gerais que caem naquele dia
                     return false;
                 }
                 return true;
@@ -767,7 +815,7 @@
                 col.appendChild(el);
             });
 
-            // Eventos de Drop do Banco de Rolês e Drag-to-Create em espaço vazio
+            // Eventos de Drop da gaveta de atividades e Drag-to-Create em espaço vazio
             attachColumnInteractions(col, dStr);
             colsGrid.appendChild(col);
         });
@@ -796,7 +844,7 @@
             const parent = state.resenhas.find(r => r.id === idea.resenhaId);
             if (parent && parent.color) return parent.color;
         }
-        return CATEGORY_COLORS[idea.category] || '#CE1522';
+        return CATEGORY_COLORS[idea.category] || ui.userAccent || '#CE1522';
     }
 
     function createTimelineEventElement(idea, startMin, endMin, colIndex, totalCols) {
@@ -950,7 +998,7 @@
     function attachColumnInteractions(col, dateStr) {
         let dropGhost = null;
 
-        // 1. HTML5 Drag & Drop vindo do Banco de Possíveis Rolês
+        // 1. HTML5 Drag & Drop vindo da gaveta de Atividades
         col.addEventListener('dragover', (e) => {
             const draggedIdeaId = window.__draggingIdeaId;
             if (!draggedIdeaId) return;
@@ -1059,7 +1107,7 @@
         idea.endTime = null;
         idea.updatedAt = Date.now();
         commitState();
-        showToast(`"${idea.title}" voltou para o Banco de Possíveis Rolês.`);
+        showToast(`"${idea.title}" movido para Pendentes.`);
     }
 
     // ======================================================================
@@ -1130,7 +1178,7 @@
                 openSlotActionModal(dStr, 14 * 60, 16 * 60);
             });
 
-            // Suporte a Drop do Banco de Rolês no dia do mês
+            // Suporte a Drop da gaveta de Atividades no dia do mês
             cell.addEventListener('dragover', (e) => {
                 if (!window.__draggingIdeaId) return;
                 e.preventDefault();
@@ -1163,7 +1211,7 @@
     }
 
     // ======================================================================
-    // GAVETA DIREITA: BANCO DE POSSÍVEIS ROLÊS (CARDS ARRASTÁVEIS + GALERIA)
+    // GAVETA DIREITA: ATIVIDADES (CARDS ARRASTÁVEIS)
     // ======================================================================
 
     function renderDrawerControlsAndList() {
@@ -1171,13 +1219,13 @@
         const prevVal = ui.drawerFilterResenha;
 
         select.innerHTML = `
-            <option value="ALL">Todas as Resenhas + Gerais</option>
-            <option value="NONE">Apenas Rolês Gerais (sem Resenha)</option>
+            <option value="ALL">Todos os períodos</option>
+            <option value="NONE">Sem período</option>
         `;
         state.resenhas.forEach(r => {
             const opt = document.createElement('option');
             opt.value = r.id;
-            opt.textContent = `Resenha: ${r.title}`;
+            opt.textContent = r.title;
             select.appendChild(opt);
         });
 
@@ -1200,7 +1248,7 @@
         const filtered = state.ideas.filter(idea => {
             if (ui.drawerFilterResenha === 'NONE' && idea.resenhaId) return false;
             if (ui.drawerFilterResenha !== 'ALL' && ui.drawerFilterResenha !== 'NONE') {
-                // No filtro de uma Resenha, exibe os rolês dela + rolês gerais sem vínculo para fácil aproveitamento
+                // No filtro de um Período, exibe as atividades dele + atividades gerais sem vínculo
                 if (idea.resenhaId && idea.resenhaId !== ui.drawerFilterResenha) return false;
             }
             if (ui.drawerTab === 'unscheduled' && idea.scheduledDate) return false;
@@ -1220,12 +1268,7 @@
         listEl.innerHTML = '';
 
         if (!filtered.length) {
-            listEl.innerHTML = `
-                <div class="empty-state-box">
-                    Nenhum rolê encontrado neste filtro.<br><br>
-                    Adicione ideias com fotos, descrições e links e <strong>arraste para os horários da agenda</strong>!
-                </div>
-            `;
+            listEl.innerHTML = `<div class="empty-state-box">Nenhuma atividade.</div>`;
             return;
         }
 
@@ -1249,51 +1292,31 @@
         });
 
         const accent = getIdeaAccentColor(idea);
-        const parentRes = idea.resenhaId ? state.resenhas.find(r => r.id === idea.resenhaId) : null;
-        const photos = Array.isArray(idea.photos) ? idea.photos.filter(Boolean) : [];
         const links = Array.isArray(idea.links) ? idea.links.filter(l => l && l.url) : [];
+        const metaItems = [];
+        if (idea.location) metaItems.push(escapeHtml(idea.location));
+        if (idea.cost) metaItems.push(escapeHtml(idea.cost));
 
-        let galleryHtml = '';
-        if (photos.length > 0) {
-            const slides = photos.map(src => `<div class="gallery-slide"><img src="${escapeHtml(src)}" alt="${escapeHtml(idea.title)}"></div>`).join('');
-            const controls = photos.length > 1 ? `
-                <button type="button" class="gallery-btn prev" aria-label="Foto anterior">&#8249;</button>
-                <button type="button" class="gallery-btn next" aria-label="Próxima foto">&#8250;</button>
-                <span class="gallery-counter">1 / ${photos.length}</span>
-            ` : '';
-            galleryHtml = `
-                <div class="product-gallery" data-total="${photos.length}">
-                    <div class="gallery-track">${slides}</div>
-                    ${controls}
-                </div>
-            `;
-        }
-
-        const isLongDesc = (idea.description || '').length > 115;
+        const isLongDesc = (idea.description || '').length > 100;
 
         card.innerHTML = `
-            <div class="idea-drag-bar" title="Arraste este card para qualquer horário da grade">
+            <div class="idea-drag-bar" title="Arraste para a grade">
                 <span class="idea-cat-badge">
                     <span class="idea-cat-dot" style="background:${escapeHtml(accent)};"></span>
-                    <span>&#8942;&#8942; ${escapeHtml(idea.category || 'Rolê')}</span>
+                    <span>&#8942;&#8942; ${escapeHtml(idea.category || 'Atividade')}</span>
                 </span>
-                <button type="button" class="idea-star-btn ${idea.starred ? 'starred' : ''}" title="Favoritar (Quero muito!)">&#9733;</button>
+                <button type="button" class="idea-star-btn ${idea.starred ? 'starred' : ''}" title="Favorito">&#9733;</button>
             </div>
-            ${galleryHtml}
-            <div class="idea-body">
+            <div class="idea-body" style="cursor:pointer;">
                 <div class="idea-title-row">
                     <h3 class="idea-title">${escapeHtml(idea.title)}</h3>
                     <span class="idea-duration-tag">${formatDuration(idea.durationMinutes)}</span>
                 </div>
-                <div class="idea-meta-line">
-                    ${parentRes ? `<span><strong>Resenha:</strong> ${escapeHtml(parentRes.title)}</span>` : '<span>Geral</span>'}
-                    ${idea.location ? `<span>&bull; ${escapeHtml(idea.location)}</span>` : ''}
-                    ${idea.cost ? `<span>&bull; ${escapeHtml(idea.cost)}</span>` : ''}
-                </div>
+                ${metaItems.length ? `<div class="idea-meta-line">${metaItems.join(' &bull; ')}</div>` : ''}
                 ${idea.description ? `
                     <div class="desc-wrap">
                         <p class="desc-text ${isLongDesc ? 'collapsed' : ''}">${escapeHtml(idea.description)}</p>
-                        ${isLongDesc ? `<button type="button" class="btn-expand" data-action="expand">+ Expandir</button>` : ''}
+                        ${isLongDesc ? `<button type="button" class="btn-expand" data-action="expand">+ Mais</button>` : ''}
                     </div>
                 ` : ''}
                 ${links.length ? `
@@ -1303,20 +1326,18 @@
                 ` : ''}
                 ${idea.scheduledDate ? `
                     <div class="idea-scheduled-banner">
-                        <span>Na grade: ${idea.scheduledDate.split('-').reverse().slice(0, 2).join('/')} • ${idea.startTime}–${idea.endTime}</span>
-                        <button type="button" class="btn-expand" data-action="unschedule">Tirar</button>
+                        <span>${idea.scheduledDate.split('-').reverse().slice(0, 2).join('/')} • ${idea.startTime}–${idea.endTime}</span>
+                        <button type="button" class="btn-expand" data-action="unschedule">Remover</button>
                     </div>
                 ` : ''}
                 <div class="idea-actions">
                     <button type="button" class="btn-dynamics btn-dynamics-primary btn-dynamics-sm" data-action="schedule">
-                        ${idea.scheduledDate ? 'Trocar Horário' : 'Definir Horário'}
+                        ${idea.scheduledDate ? 'Reagendar' : 'Agendar'}
                     </button>
-                    <button type="button" class="btn-dynamics btn-dynamics-sm" data-action="edit">Editar</button>
                 </div>
             </div>
         `;
 
-        // Interações do Card
         card.querySelector('.idea-star-btn').addEventListener('click', (e) => {
             e.stopPropagation();
             idea.starred = !idea.starred;
@@ -1324,134 +1345,39 @@
             commitState();
         });
 
+        card.querySelector('.idea-body').addEventListener('click', (e) => {
+            if (e.target.closest('a') || e.target.closest('button')) return;
+            openIdeaModal(idea.id);
+        });
+
         const expandBtn = card.querySelector('[data-action="expand"]');
         if (expandBtn) {
-            expandBtn.addEventListener('click', () => {
+            expandBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
                 const collapsed = expandBtn.previousElementSibling.classList.toggle('collapsed');
-                expandBtn.textContent = collapsed ? '+ Expandir' : '− Recolher';
+                expandBtn.textContent = collapsed ? '+ Mais' : '− Menos';
             });
         }
 
         const unschedBtn = card.querySelector('[data-action="unschedule"]');
         if (unschedBtn) {
-            unschedBtn.addEventListener('click', () => unscheduleIdea(idea.id));
+            unschedBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                unscheduleIdea(idea.id);
+            });
         }
 
-        card.querySelector('[data-action="schedule"]').addEventListener('click', () => {
+        card.querySelector('[data-action="schedule"]').addEventListener('click', (e) => {
+            e.stopPropagation();
             openIdeaModal(idea.id, { forceScheduleOpen: true });
         });
-
-        card.querySelector('[data-action="edit"]').addEventListener('click', () => {
-            openIdeaModal(idea.id);
-        });
-
-        // Carrossel de Fotos (Dynamics UI .product-gallery)
-        const gal = card.querySelector('.product-gallery');
-        if (gal && photos.length > 1) {
-            const track = gal.querySelector('.gallery-track');
-            const counter = gal.querySelector('.gallery-counter');
-            let idx = 0;
-            const go = (n) => {
-                idx = (n + photos.length) % photos.length;
-                track.style.transform = `translateX(-${idx * 100}%)`;
-                if (counter) counter.textContent = `${idx + 1} / ${photos.length}`;
-            };
-            gal.querySelector('.prev').addEventListener('click', (e) => { e.stopPropagation(); go(idx - 1); });
-            gal.querySelector('.next').addEventListener('click', (e) => { e.stopPropagation(); go(idx + 1); });
-        }
 
         return card;
     }
 
     // ======================================================================
-    // COMPRESSÃO DE FOTOS, GALERIA DE MINIATURAS E CAMPOS DE LINKS DINÂMICOS
+    // CAMPOS DE LINKS DINÂMICOS
     // ======================================================================
-
-    function compressImageFile(file) {
-        return new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = (ev) => {
-                const img = new Image();
-                img.onload = () => {
-                    const MAX_DIM = 860;
-                    let w = img.width;
-                    let h = img.height;
-                    if (w > MAX_DIM || h > MAX_DIM) {
-                        if (w > h) {
-                            h = Math.round((h * MAX_DIM) / w);
-                            w = MAX_DIM;
-                        } else {
-                            w = Math.round((w * MAX_DIM) / h);
-                            h = MAX_DIM;
-                        }
-                    }
-                    const canvas = document.createElement('canvas');
-                    canvas.width = w;
-                    canvas.height = h;
-                    const ctx = canvas.getContext('2d');
-                    ctx.drawImage(img, 0, 0, w, h);
-                    resolve(canvas.toDataURL('image/jpeg', 0.76));
-                };
-                img.onerror = reject;
-                img.src = ev.target.result;
-            };
-            reader.onerror = reject;
-            reader.readAsDataURL(file);
-        });
-    }
-
-    function renderThumbsGrid(containerId, photosArray) {
-        const grid = document.getElementById(containerId);
-        grid.innerHTML = '';
-        photosArray.forEach((src, idx) => {
-            const item = document.createElement('div');
-            item.className = 'thumb-item';
-            item.innerHTML = `
-                <img src="${escapeHtml(src)}" alt="Foto ${idx + 1}">
-                <button type="button" class="thumb-remove" title="Remover foto">&times;</button>
-            `;
-            item.querySelector('.thumb-remove').addEventListener('click', () => {
-                photosArray.splice(idx, 1);
-                renderThumbsGrid(containerId, photosArray);
-            });
-            grid.appendChild(item);
-        });
-    }
-
-    function wireDropzone(dropzoneId, fileInputId, thumbsGridId, getBufferFn) {
-        const dz = document.getElementById(dropzoneId);
-        const fi = document.getElementById(fileInputId);
-
-        dz.addEventListener('click', () => fi.click());
-        dz.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            dz.classList.add('dragover');
-        });
-        dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
-        dz.addEventListener('drop', async (e) => {
-            e.preventDefault();
-            dz.classList.remove('dragover');
-            await handleFiles(e.dataTransfer.files);
-        });
-        fi.addEventListener('change', async () => {
-            await handleFiles(fi.files);
-            fi.value = '';
-        });
-
-        async function handleFiles(fileList) {
-            const buf = getBufferFn();
-            for (const file of Array.from(fileList || [])) {
-                if (!file.type.startsWith('image/')) continue;
-                try {
-                    const dataUrl = await compressImageFile(file);
-                    buf.push(dataUrl);
-                } catch (err) {
-                    console.warn('Erro ao processar imagem:', err);
-                }
-            }
-            renderThumbsGrid(thumbsGridId, buf);
-        }
-    }
 
     function addDynamicLinkRow(containerId, label = '', url = '') {
         const list = document.getElementById(containerId);
@@ -1480,7 +1406,7 @@
     }
 
     // ======================================================================
-    // MODAIS: RESENHA PRINCIPAL, SUB-RESENHA (ROLÊ) E ESCOLHA DE HORÁRIO
+    // MODAIS: PERÍODO, ATIVIDADE E HORÁRIO
     // ======================================================================
 
     function openModal(id) {
@@ -1494,26 +1420,28 @@
     function renderColorSwatches(selectedColor) {
         const wrap = document.getElementById('resenhaColorSwatches');
         const hidden = document.getElementById('resenhaColor');
-        hidden.value = selectedColor;
+        const palette = generateHarmoniousPalette(ui.userAccent);
+        const chosen = (selectedColor || palette[0].hex).toUpperCase();
+        hidden.value = chosen;
         wrap.innerHTML = '';
-        RESENHA_COLORS.forEach(c => {
+        palette.forEach(item => {
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = 'color-choice' + (c.toUpperCase() === selectedColor.toUpperCase() ? ' selected' : '');
-            btn.style.background = c;
-            btn.addEventListener('click', () => renderColorSwatches(c));
+            btn.className = 'color-choice' + (item.hex === chosen ? ' selected' : '');
+            btn.style.background = item.hex;
+            btn.title = `${item.label} (${item.hex})`;
+            btn.addEventListener('click', () => renderColorSwatches(item.hex));
             wrap.appendChild(btn);
         });
     }
 
     function openResenhaModal(resenhaId = null, prefillRange = null) {
         const existing = resenhaId ? state.resenhas.find(r => r.id === resenhaId) : null;
-        document.getElementById('resenhaModalTitle').textContent = existing
-            ? 'Editar Resenha'
-            : 'Nova Resenha (Viagem / Date / Período)';
+        document.getElementById('resenhaModalTitle').textContent = existing ? 'Editar Período' : 'Novo Período';
         document.getElementById('resenhaId').value = existing ? existing.id : '';
         document.getElementById('resenhaTitle').value = existing ? existing.title : '';
         document.getElementById('resenhaLocation').value = existing ? (existing.location || '') : '';
+        document.getElementById('resenhaAlbumUrl').value = existing ? (existing.albumUrl || '') : '';
         document.getElementById('resenhaDesc').value = existing ? (existing.description || '') : '';
 
         if (existing) {
@@ -1530,14 +1458,11 @@
             document.getElementById('resenhaEnd').value = toDateTimeLocalValue(e);
         }
 
-        renderColorSwatches(existing ? (existing.color || '#CE1522') : ui.userAccent || '#CE1522');
+        renderColorSwatches(existing ? (existing.color || ui.userAccent) : ui.userAccent);
 
         const linksList = document.getElementById('resenhaLinksList');
         linksList.innerHTML = '';
         (existing?.links || []).forEach(l => addDynamicLinkRow('resenhaLinksList', l.label, l.url));
-
-        ui.modalPhotosBuffer = [...(existing?.photos || [])];
-        renderThumbsGrid('resenhaThumbsGrid', ui.modalPhotosBuffer);
 
         document.getElementById('btnDeleteResenha').style.display = existing ? 'inline-flex' : 'none';
         openModal('resenhaModal');
@@ -1545,21 +1470,20 @@
 
     function openIdeaModal(ideaId = null, opts = {}) {
         const existing = ideaId ? state.ideas.find(i => i.id === ideaId) : null;
-        document.getElementById('ideaModalTitle').textContent = existing
-            ? 'Editar Rolê / Sub-Resenha'
-            : 'Novo Possível Rolê / Sub-Resenha';
+        document.getElementById('ideaModalTitle').textContent = existing ? 'Editar Atividade' : 'Nova Atividade';
         document.getElementById('ideaId').value = existing ? existing.id : '';
         document.getElementById('ideaTitle').value = existing ? existing.title : '';
-        document.getElementById('ideaCategory').value = existing ? (existing.category || 'Gastronomia') : 'Gastronomia';
+        const catMap = { Date: 'Encontro', Relax: 'Descanso' };
+        const normalizedCat = existing ? (catMap[existing.category] || existing.category || 'Gastronomia') : 'Gastronomia';
+        document.getElementById('ideaCategory').value = normalizedCat;
         document.getElementById('ideaDuration').value = String(existing ? (existing.durationMinutes || 90) : (opts.durationMinutes || 90));
         document.getElementById('ideaCost').value = existing ? (existing.cost || '') : '';
         document.getElementById('ideaLocation').value = existing ? (existing.location || '') : '';
         document.getElementById('ideaStarred').checked = existing ? Boolean(existing.starred) : false;
         document.getElementById('ideaDesc').value = existing ? (existing.description || '') : '';
 
-        // Popula select de Resenhas
         const parentSelect = document.getElementById('ideaResenhaId');
-        parentSelect.innerHTML = `<option value="">Geral (qualquer dia / sem resenha fixa)</option>`;
+        parentSelect.innerHTML = `<option value="">Nenhum</option>`;
         state.resenhas.forEach(r => {
             const opt = document.createElement('option');
             opt.value = r.id;
@@ -1601,9 +1525,6 @@
         const linksList = document.getElementById('ideaLinksList');
         linksList.innerHTML = '';
         (existing?.links || []).forEach(l => addDynamicLinkRow('ideaLinksList', l.label, l.url));
-
-        ui.ideaPhotosBuffer = [...(existing?.photos || [])];
-        renderThumbsGrid('ideaThumbsGrid', ui.ideaPhotosBuffer);
 
         document.getElementById('btnDeleteIdea').style.display = existing ? 'inline-flex' : 'none';
         openModal('ideaModal');
@@ -1798,30 +1719,9 @@
             openResenhaModal(null, slot);
         });
 
-        // Links e Fotos nos Modais
+        // Links nos Modais
         document.getElementById('btnAddResenhaLink').addEventListener('click', () => addDynamicLinkRow('resenhaLinksList'));
         document.getElementById('btnAddIdeaLink').addEventListener('click', () => addDynamicLinkRow('ideaLinksList'));
-
-        wireDropzone('resenhaDropzone', 'resenhaFileInput', 'resenhaThumbsGrid', () => ui.modalPhotosBuffer);
-        wireDropzone('ideaDropzone', 'ideaFileInput', 'ideaThumbsGrid', () => ui.ideaPhotosBuffer);
-
-        document.getElementById('btnAddResenhaPhotoUrl').addEventListener('click', () => {
-            const inp = document.getElementById('resenhaPhotoUrlInput');
-            const val = inp.value.trim();
-            if (!val) return;
-            ui.modalPhotosBuffer.push(val);
-            inp.value = '';
-            renderThumbsGrid('resenhaThumbsGrid', ui.modalPhotosBuffer);
-        });
-
-        document.getElementById('btnAddIdeaPhotoUrl').addEventListener('click', () => {
-            const inp = document.getElementById('ideaPhotoUrlInput');
-            const val = inp.value.trim();
-            if (!val) return;
-            ui.ideaPhotosBuffer.push(val);
-            inp.value = '';
-            renderThumbsGrid('ideaThumbsGrid', ui.ideaPhotosBuffer);
-        });
 
         document.getElementById('ideaIsScheduled').addEventListener('change', (e) => {
             document.getElementById('ideaScheduleFields').style.display = e.target.checked ? 'block' : 'none';
@@ -1850,16 +1750,19 @@
                 return;
             }
 
+            let albumUrl = document.getElementById('resenhaAlbumUrl').value.trim();
+            if (albumUrl && !/^https?:\/\//i.test(albumUrl)) albumUrl = 'https://' + albumUrl;
+
             const record = {
                 id,
                 title: document.getElementById('resenhaTitle').value.trim(),
                 startDateTime: startVal,
                 endDateTime: endVal,
                 location: document.getElementById('resenhaLocation').value.trim(),
-                color: document.getElementById('resenhaColor').value || '#CE1522',
+                color: document.getElementById('resenhaColor').value || ui.userAccent,
+                albumUrl,
                 description: document.getElementById('resenhaDesc').value.trim(),
                 links: collectDynamicLinks('resenhaLinksList'),
-                photos: [...ui.modalPhotosBuffer],
                 visible: true,
                 updatedAt: Date.now()
             };
@@ -1875,10 +1778,10 @@
             } else {
                 commitState();
             }
-            showToast(`Resenha "${record.title}" salva!`);
+            showToast(`"${record.title}" salvo!`);
         });
 
-        // Excluir Resenha
+        // Excluir Período
         document.getElementById('btnDeleteResenha').addEventListener('click', () => {
             const id = document.getElementById('resenhaId').value;
             if (!id) return;
@@ -1894,10 +1797,10 @@
             if (ui.focusedResenhaId === id) ui.focusedResenhaId = null;
             closeAllModals();
             commitState();
-            showToast('Resenha excluída.');
+            showToast('Período excluído.');
         });
 
-        // Salvar Sub-Resenha / Rolê
+        // Salvar Atividade
         document.getElementById('ideaForm').addEventListener('submit', (e) => {
             e.preventDefault();
             const id = document.getElementById('ideaId').value || uid('idea');
@@ -1926,7 +1829,6 @@
                 starred: document.getElementById('ideaStarred').checked,
                 description: document.getElementById('ideaDesc').value.trim(),
                 links: collectDynamicLinks('ideaLinksList'),
-                photos: [...ui.ideaPhotosBuffer],
                 scheduledDate: sDate,
                 startTime: sTime,
                 endTime: eTime,
@@ -1939,10 +1841,10 @@
 
             closeAllModals();
             commitState();
-            showToast(isSched ? `"${record.title}" salvo na grade!` : `"${record.title}" adicionado ao Banco de Rolês!`);
+            showToast(`"${record.title}" salvo!`);
         });
 
-        // Excluir Sub-Resenha
+        // Excluir Atividade
         document.getElementById('btnDeleteIdea').addEventListener('click', () => {
             const id = document.getElementById('ideaId').value;
             if (!id) return;
@@ -1950,7 +1852,7 @@
             state.ideas = state.ideas.filter(i => i.id !== id);
             closeAllModals();
             commitState();
-            showToast('Rolê excluído.');
+            showToast('Atividade excluída.');
         });
 
         // Exportar / Importar JSON & Demo Data

@@ -181,8 +181,8 @@
                         <button type="button" class="btn-dynamics btn-dynamics-dark btn-dynamics-sm" id="btnNewIdeaSidebar">
                             + Atividade
                         </button>
-                        <select id="toolbarPeriodSelect" class="subbar-select" title="Focar em um período">
-                            <option value="">Visão Geral (Todos os Períodos)</option>
+                        <select id="toolbarPeriodSelect" class="subbar-select" title="Focar em um período" style="display:none;">
+                            <option value="">Todos</option>
                         </select>
                     </div>
                     <div class="module-subbar-right">
@@ -192,21 +192,22 @@
                         </button>
                     </div>
                 </div>
-            <!-- FAIXA DE MODO FOCO (QUANDO UMA RESENHA ESTÁ ABERTA EM FOCO) -->
+            <!-- FAIXA DE MODO FOCO -->
             <section class="focus-banner" id="focusBanner">
                 <div class="focus-banner-left">
                     <div class="focus-color-bar" id="focusColorBar"></div>
                     <div>
-                        <span class="focus-tag">Modo Foco • Resenha Ativa</span>
-                        <h1 class="focus-title" id="focusTitle">Nome da Resenha</h1>
+                        <span class="focus-tag">Período</span>
+                        <h1 class="focus-title" id="focusTitle">Período</h1>
                         <div class="focus-meta" id="focusMeta"></div>
                         <div class="focus-links-bar" id="focusLinksBar"></div>
                     </div>
                 </div>
                 <div class="focus-banner-actions">
-                    <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnEditFocusedResenha">Detalhes / Fotos</button>
+                    <a class="btn-dynamics btn-dynamics-primary btn-dynamics-sm" id="btnFocusGooglePhotos" href="#" target="_blank" rel="noopener noreferrer" style="display:none;">&#8599; Google Fotos</a>
+                    <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnEditFocusedResenha">Editar</button>
                     <button type="button" class="btn-dynamics btn-dynamics-dark btn-dynamics-sm" id="btnExitFocus">
-                        &larr; Agenda Geral
+                        &larr; Todos
                     </button>
                 </div>
             </section>
@@ -245,29 +246,29 @@
             </section>
         </main>
 
-        <!-- GAVETA DIREITA: BANCO DE POSSÍVEIS ROLÊS (SUB-RESENHAS) -->
+        <!-- GAVETA DIREITA: ATIVIDADES -->
         <aside class="ideas-drawer" id="ideasDrawer">
             <div class="drawer-header">
-                <span>Banco de Possíveis Rolês</span>
-                <button type="button" class="topbar-nav-btn" id="btnCloseDrawer" style="height:24px; padding:0 7px;" title="Recolher painel">&times;</button>
+                <span>Atividades</span>
+                <button type="button" class="topbar-nav-btn" id="btnCloseDrawer" style="height:24px; padding:0 7px;" title="Fechar">&times;</button>
             </div>
 
             <div class="drawer-controls">
                 <button type="button" class="btn-dynamics btn-dynamics-primary" id="btnNewIdeaDrawer" style="width:100%;">
-                    + Adicionar Possível Rolê
+                    + Nova Atividade
                 </button>
 
-                <select id="drawerResenhaFilter" title="Filtrar rolês por Resenha">
-                    <option value="ALL">Todas as Resenhas + Gerais</option>
+                <select id="drawerResenhaFilter" title="Filtrar por período">
+                    <option value="ALL">Todos os períodos</option>
                 </select>
 
                 <div class="drawer-tabs" id="drawerStatusTabs">
-                    <button type="button" class="drawer-tab active" data-tab="unscheduled">No Banco</button>
-                    <button type="button" class="drawer-tab" data-tab="all">Todos</button>
-                    <button type="button" class="drawer-tab" data-tab="starred">&#9733; Favoritos</button>
+                    <button type="button" class="drawer-tab active" data-tab="unscheduled">Pendentes</button>
+                    <button type="button" class="drawer-tab" data-tab="all">Todas</button>
+                    <button type="button" class="drawer-tab" data-tab="starred">&#9733;</button>
                 </div>
 
-                <input type="text" id="drawerSearchInput" placeholder="Buscar rolê, local ou descrição...">
+                <input type="text" id="drawerSearchInput" placeholder="Buscar...">
             </div>
 
             <div class="ideas-list" id="ideasList"></div>
@@ -399,12 +400,12 @@
     </nav>
 
     <!-- ======================================================================
-         MODAL 1: CRIAR / EDITAR RESENHA PRINCIPAL (PERÍODO / VIAGEM / DATE)
+         MODAL 1: PERÍODO
          ====================================================================== -->
     <div class="modal-overlay" id="resenhaModal">
         <div class="modal-box modal-box-lg">
             <div class="modal-header">
-                <span id="resenhaModalTitle">Nova Resenha (Período Principal)</span>
+                <span id="resenhaModalTitle">Novo Período</span>
                 <span style="cursor:pointer; font-size:18px;" data-close-modal>&times;</span>
             </div>
             <form id="resenhaForm">
@@ -412,66 +413,56 @@
                     <input type="hidden" id="resenhaId">
 
                     <div class="form-row" style="margin-bottom:0;">
-                        <label for="resenhaTitle">Nome da Resenha / Viagem / Encontro *</label>
-                        <input type="text" id="resenhaTitle" required placeholder="Ex: Sábado com o Namorado, Viagem pra Praia...">
+                        <label for="resenhaTitle">Título *</label>
+                        <input type="text" id="resenhaTitle" required placeholder="Nome do período">
                     </div>
 
                     <div class="form-grid-2">
                         <div class="form-row" style="margin-bottom:0;">
-                            <label for="resenhaStart">Início (Dia e Hora) *</label>
+                            <label for="resenhaStart">Início *</label>
                             <input type="datetime-local" id="resenhaStart" required>
                         </div>
                         <div class="form-row" style="margin-bottom:0;">
-                            <label for="resenhaEnd">Fim (Dia e Hora) *</label>
+                            <label for="resenhaEnd">Fim *</label>
                             <input type="datetime-local" id="resenhaEnd" required>
                         </div>
                     </div>
 
                     <div class="form-grid-2">
                         <div class="form-row" style="margin-bottom:0;">
-                            <label for="resenhaLocation">Local / Cidade / Ponto de Encontro</label>
-                            <input type="text" id="resenhaLocation" placeholder="Ex: Centro Histórico / Casa do Mozão">
+                            <label for="resenhaLocation">Local</label>
+                            <input type="text" id="resenhaLocation" placeholder="Cidade ou local">
                         </div>
                         <div class="form-row" style="margin-bottom:0;">
-                            <label>Cor da Resenha na Agenda</label>
+                            <label>Cor</label>
                             <div class="color-swatches-row" id="resenhaColorSwatches"></div>
                             <input type="hidden" id="resenhaColor" value="#CE1522">
                         </div>
                     </div>
 
                     <div class="form-row" style="margin-bottom:0;">
-                        <label for="resenhaDesc">Descrição / Notas Gerais</label>
-                        <textarea id="resenhaDesc" rows="3" placeholder="Ideia geral da viagem ou do dia, o que levar, combinados..."></textarea>
+                        <label for="resenhaAlbumUrl">Álbum Google Fotos</label>
+                        <input type="url" id="resenhaAlbumUrl" placeholder="https://photos.app.goo.gl/...">
                     </div>
 
-                    <!-- LINKS DA RESENHA -->
+                    <div class="form-row" style="margin-bottom:0;">
+                        <label for="resenhaDesc">Descrição</label>
+                        <textarea id="resenhaDesc" rows="3" placeholder="Notas"></textarea>
+                    </div>
+
                     <div class="form-row" style="margin-bottom:0;">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <label>Links Úteis (Hospedagem, Mapa, Playlist, Evento...)</label>
+                            <label>Links</label>
                             <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnAddResenhaLink">+ Link</button>
                         </div>
                         <div class="dynamic-links-list" id="resenhaLinksList"></div>
-                    </div>
-
-                    <!-- FOTOS DA RESENHA -->
-                    <div class="form-row" style="margin-bottom:0;">
-                        <label>Fotos e Inspirações</label>
-                        <div class="dropzone" id="resenhaDropzone">
-                            Arraste fotos aqui ou clique para selecionar do aparelho (compressão automática)
-                            <input type="file" id="resenhaFileInput" accept="image/*" multiple style="display:none;">
-                        </div>
-                        <div class="photo-url-row">
-                            <input type="url" id="resenhaPhotoUrlInput" placeholder="Ou cole o link (URL) de uma imagem...">
-                            <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnAddResenhaPhotoUrl">Adicionar URL</button>
-                        </div>
-                        <div class="thumbs-grid" id="resenhaThumbsGrid"></div>
                     </div>
                 </div>
 
                 <div class="modal-footer" style="justify-content:space-between;">
                     <div>
                         <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnDeleteResenha" style="display:none; color:var(--color-danger); border-color:var(--color-danger);">
-                            Excluir Resenha
+                            Excluir
                         </button>
                     </div>
                     <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -487,12 +478,12 @@
     </div>
 
     <!-- ======================================================================
-         MODAL 2: CRIAR / EDITAR SUB-RESENHA (POSSÍVEL ROLÊ / ATIVIDADE)
+         MODAL 2: ATIVIDADE
          ====================================================================== -->
     <div class="modal-overlay" id="ideaModal">
         <div class="modal-box modal-box-lg">
             <div class="modal-header">
-                <span id="ideaModalTitle">Possível Rolê / Sub-Resenha</span>
+                <span id="ideaModalTitle">Nova Atividade</span>
                 <span style="cursor:pointer; font-size:18px;" data-close-modal>&times;</span>
             </div>
             <form id="ideaForm">
@@ -501,13 +492,13 @@
 
                     <div class="form-grid-2">
                         <div class="form-row" style="margin-bottom:0;">
-                            <label for="ideaTitle">Título do Rolê / Atividade *</label>
-                            <input type="text" id="ideaTitle" required placeholder="Ex: Piquenique no Parque, Jantar Italiano...">
+                            <label for="ideaTitle">Título *</label>
+                            <input type="text" id="ideaTitle" required placeholder="Nome da atividade">
                         </div>
                         <div class="form-row" style="margin-bottom:0;">
-                            <label for="ideaResenhaId">Vincular à Resenha</label>
+                            <label for="ideaResenhaId">Período</label>
                             <select id="ideaResenhaId">
-                                <option value="">Geral (qualquer dia / sem resenha fixa)</option>
+                                <option value="">Nenhum</option>
                             </select>
                         </div>
                     </div>
@@ -516,56 +507,56 @@
                         <div class="form-row" style="margin-bottom:0;">
                             <label for="ideaCategory">Categoria</label>
                             <select id="ideaCategory">
-                                <option value="Gastronomia">Gastronomia / Café</option>
-                                <option value="Passeio">Passeio / Ao Ar Livre</option>
-                                <option value="Date">Date / A Dois</option>
-                                <option value="Cultura">Cinema / Show / Museu</option>
-                                <option value="Aventura">Praia / Trilha / Aventura</option>
-                                <option value="Noite">Bar / Festa / Noite</option>
-                                <option value="Relax">Descanso / Em Casa</option>
+                                <option value="Gastronomia">Gastronomia</option>
+                                <option value="Passeio">Passeio</option>
+                                <option value="Encontro">Encontro</option>
+                                <option value="Cultura">Cultura</option>
+                                <option value="Aventura">Aventura</option>
+                                <option value="Noite">Noite</option>
+                                <option value="Descanso">Descanso</option>
                                 <option value="Outro">Outro</option>
                             </select>
                         </div>
                         <div class="form-row" style="margin-bottom:0;">
-                            <label for="ideaDuration">Duração Estimada</label>
+                            <label for="ideaDuration">Duração</label>
                             <select id="ideaDuration">
-                                <option value="30">30 minutos</option>
-                                <option value="45">45 minutos</option>
-                                <option value="60">1 hora</option>
-                                <option value="90" selected>1h 30min</option>
-                                <option value="120">2 horas</option>
-                                <option value="150">2h 30min</option>
-                                <option value="180">3 horas</option>
-                                <option value="240">4 horas</option>
-                                <option value="300">5 horas</option>
-                                <option value="360">6 horas</option>
+                                <option value="30">30 min</option>
+                                <option value="45">45 min</option>
+                                <option value="60">1h</option>
+                                <option value="90" selected>1h 30</option>
+                                <option value="120">2h</option>
+                                <option value="150">2h 30</option>
+                                <option value="180">3h</option>
+                                <option value="240">4h</option>
+                                <option value="300">5h</option>
+                                <option value="360">6h</option>
                             </select>
                         </div>
                         <div class="form-row" style="margin-bottom:0;">
-                            <label for="ideaCost">Custo / Preço Est. (opcional)</label>
-                            <input type="text" id="ideaCost" placeholder="Ex: R$ 80 / Gratuito">
+                            <label for="ideaCost">Custo</label>
+                            <input type="text" id="ideaCost" placeholder="Opcional">
                         </div>
                     </div>
 
                     <div class="form-grid-2">
                         <div class="form-row" style="margin-bottom:0;">
-                            <label for="ideaLocation">Local / Endereço</label>
-                            <input type="text" id="ideaLocation" placeholder="Ex: Rua Augusta, 1200">
+                            <label for="ideaLocation">Local</label>
+                            <input type="text" id="ideaLocation" placeholder="Endereço ou local">
                         </div>
                         <div class="form-row" style="margin-bottom:0; justify-content:flex-end;">
                             <label style="display:flex; align-items:center; gap:8px; cursor:pointer; padding:8px 10px; border:1px solid var(--color-border); background:var(--color-surface);">
                                 <input type="checkbox" id="ideaStarred" style="width:16px; height:16px;">
-                                <span>&#9733; Marcar como Favorito ("Quero Muito!")</span>
+                                <span>&#9733; Favorito</span>
                             </label>
                         </div>
                     </div>
 
-                    <!-- AGENDAMENTO OPCIONAL -->
+                    <!-- HORÁRIO OPCIONAL -->
                     <div class="dashboard-box">
                         <div class="dashboard-box-header" style="padding:8px 12px;">
                             <label style="display:flex; align-items:center; gap:8px; cursor:pointer; color:#FFF; margin:0;">
                                 <input type="checkbox" id="ideaIsScheduled" style="width:15px; height:15px;">
-                                <span>Definir horário na grade da agenda (ou desmarque para deixar no Banco de Rolês)</span>
+                                <span>Definir horário na grade</span>
                             </label>
                         </div>
                         <div class="dashboard-box-body" id="ideaScheduleFields" style="display:none; padding:12px;">
@@ -575,11 +566,11 @@
                                     <input type="date" id="ideaDate">
                                 </div>
                                 <div class="form-row" style="margin-bottom:0;">
-                                    <label for="ideaStartTime">Hora Início</label>
+                                    <label for="ideaStartTime">Início</label>
                                     <input type="time" id="ideaStartTime" step="900">
                                 </div>
                                 <div class="form-row" style="margin-bottom:0;">
-                                    <label for="ideaEndTime">Hora Fim</label>
+                                    <label for="ideaEndTime">Fim</label>
                                     <input type="time" id="ideaEndTime" step="900">
                                 </div>
                             </div>
@@ -587,43 +578,28 @@
                     </div>
 
                     <div class="form-row" style="margin-bottom:0;">
-                        <label for="ideaDesc">Descrição / Dicas / O que tem de bom lá</label>
-                        <textarea id="ideaDesc" rows="3" placeholder="Detalhes do evento, pratos recomendados, horário do pôr do sol, observações..."></textarea>
+                        <label for="ideaDesc">Descrição</label>
+                        <textarea id="ideaDesc" rows="3" placeholder="Notas"></textarea>
                     </div>
 
-                    <!-- LINKS DO ROLÊ -->
                     <div class="form-row" style="margin-bottom:0;">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <label>Links (Instagram, TikTok, Maps, Cardápio, Ingressos...)</label>
+                            <label>Links</label>
                             <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnAddIdeaLink">+ Link</button>
                         </div>
                         <div class="dynamic-links-list" id="ideaLinksList"></div>
-                    </div>
-
-                    <!-- FOTOS DO ROLÊ -->
-                    <div class="form-row" style="margin-bottom:0;">
-                        <label>Fotos do Local / Evento</label>
-                        <div class="dropzone" id="ideaDropzone">
-                            Arraste fotos aqui ou clique para enviar do celular/PC
-                            <input type="file" id="ideaFileInput" accept="image/*" multiple style="display:none;">
-                        </div>
-                        <div class="photo-url-row">
-                            <input type="url" id="ideaPhotoUrlInput" placeholder="Ou cole a URL de uma foto...">
-                            <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnAddIdeaPhotoUrl">Adicionar URL</button>
-                        </div>
-                        <div class="thumbs-grid" id="ideaThumbsGrid"></div>
                     </div>
                 </div>
 
                 <div class="modal-footer" style="justify-content:space-between;">
                     <div>
                         <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnDeleteIdea" style="display:none; color:var(--color-danger); border-color:var(--color-danger);">
-                            Excluir Rolê
+                            Excluir
                         </button>
                     </div>
                     <div style="display:flex; gap:8px;">
                         <button type="button" class="btn-dynamics" data-close-modal>Cancelar</button>
-                        <button type="submit" class="btn-dynamics btn-dynamics-primary">Salvar Rolê</button>
+                        <button type="submit" class="btn-dynamics btn-dynamics-primary">Salvar</button>
                     </div>
                 </div>
             </form>
@@ -631,28 +607,28 @@
     </div>
 
     <!-- ======================================================================
-         MODAL 3: AÇÃO RÁPIDA AO SELECIONAR UM HORÁRIO NA GRADE
+         MODAL 3: HORÁRIO SELECIONADO NA GRADE
          ====================================================================== -->
     <div class="modal-overlay" id="slotActionModal">
         <div class="modal-box">
             <div class="modal-header">
-                <span id="slotActionHeader">Horário Selecionado</span>
+                <span id="slotActionHeader">Horário</span>
                 <span style="cursor:pointer; font-size:18px;" data-close-modal>&times;</span>
             </div>
             <div class="modal-body">
                 <p id="slotActionSummary" style="font-weight:700; font-size:14px;"></p>
                 <div style="display:flex; flex-direction:column; gap:10px;">
                     <button type="button" class="btn-dynamics btn-dynamics-primary" id="btnSlotNewIdea">
-                        + Criar Nova Sub-Resenha / Atividade neste Horário
+                        + Nova Atividade
                     </button>
                     <button type="button" class="btn-dynamics btn-dynamics-dark" id="btnSlotNewResenha">
-                        + Criar Nova Resenha Principal (Janela/Período)
+                        + Novo Período
                     </button>
                 </div>
 
                 <div id="slotQuickPickSection" style="margin-top:8px;">
                     <label style="font-size:11px; font-weight:700; text-transform:uppercase; display:block; margin-bottom:6px;">
-                        Ou encaixar um Rolê que já está no Banco:
+                        Aplicar atividade pendente:
                     </label>
                     <div id="slotQuickPickList" style="display:flex; flex-direction:column; gap:6px; max-height:210px; overflow-y:auto;"></div>
                 </div>

@@ -153,6 +153,12 @@
                         <span class="nav-text">Cronograma</span>
                     </a>
                 </li>
+                <li>
+                    <a href="#financeiro" class="nav-item" id="navModFinanceiro" data-erp-mod="financeiro" title="Financeiro">
+                        <div class="icon-wrapper"><div class="icon-square"></div></div>
+                        <span class="nav-text">Financeiro</span>
+                    </a>
+                </li>
             </ul>
 
             <div class="erp-sidebar-footer">
@@ -274,6 +280,63 @@
             <div class="ideas-list" id="ideasList"></div>
         </aside>
         </div> <!-- fim #moduleCronograma -->
+
+        <!-- MÓDULO 2: FINANCEIRO (ESTILO TRICOUNT / DYNAMICS UI) -->
+        <section class="erp-module-shell fin-module-shell" id="moduleFinanceiro" style="display:none;">
+            <div class="module-subbar">
+                <div class="module-subbar-left">
+                    <select id="finPeriodSelect" class="subbar-select" title="Período"></select>
+                    <button type="button" class="btn-dynamics btn-dynamics-primary btn-dynamics-sm" id="btnFinNewExpense">
+                        + Despesa
+                    </button>
+                    <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnFinParticipants">
+                        Participantes
+                    </button>
+                </div>
+                <div class="module-subbar-right">
+                    <div class="fin-tabs" id="finTabs" role="tablist" aria-label="Financeiro">
+                        <button type="button" class="fin-tab active" data-fin-tab="expenses">Despesas</button>
+                        <button type="button" class="fin-tab" data-fin-tab="balances">Saldos</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="fin-workspace">
+                <div class="fin-inner">
+                    <div class="fin-empty-state" id="finEmptyNoPeriods" style="display:none;">
+                        <p>Nenhum período cadastrado.</p>
+                        <button type="button" class="btn-dynamics btn-dynamics-primary btn-dynamics-sm" id="btnFinCreatePeriod">
+                            + Novo Período
+                        </button>
+                    </div>
+
+                    <div id="finPeriodContent" style="display:none;">
+                        <div class="fin-kpi-grid">
+                            <div class="fin-kpi-card">
+                                <span class="fin-kpi-label">Total</span>
+                                <strong class="fin-kpi-value" id="finKpiTotal">R$ 0,00</strong>
+                            </div>
+                            <div class="fin-kpi-card">
+                                <span class="fin-kpi-label">Minha Parte</span>
+                                <strong class="fin-kpi-value" id="finKpiMyShare">R$ 0,00</strong>
+                            </div>
+                            <div class="fin-kpi-card">
+                                <span class="fin-kpi-label">Saldo</span>
+                                <strong class="fin-kpi-value" id="finKpiMyBalance">R$ 0,00</strong>
+                            </div>
+                        </div>
+
+                        <div id="finTabExpenses">
+                            <div class="fin-expenses-list" id="finExpensesList"></div>
+                        </div>
+
+                        <div id="finTabBalances" style="display:none;">
+                            <div id="finBalancesContainer"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
 
         <!-- MÓDULO CONFIGURAÇÕES (ACESSADO PELO CANTO INFERIOR ESQUERDO) -->
         <section class="content-area erp-settings-view" id="moduleSettings" style="display:none;">
@@ -638,7 +701,114 @@
 
     <div class="toast-container" id="toastContainer"></div>
 
+    <!-- ======================================================================
+         MODAL 4: DESPESA / ACERTO (FINANCEIRO)
+         ====================================================================== -->
+    <div class="modal-overlay" id="finExpenseModal">
+        <div class="modal-box modal-box-lg">
+            <div class="modal-header">
+                <span id="finExpenseModalTitle">Nova Despesa</span>
+                <span style="cursor:pointer; font-size:18px;" data-close-modal>&times;</span>
+            </div>
+            <form id="finExpenseForm">
+                <div class="modal-body">
+                    <input type="hidden" id="finExpenseId">
+
+                    <div class="form-grid-3">
+                        <div class="form-row" style="margin-bottom:0;">
+                            <label for="finExpenseType">Tipo</label>
+                            <select id="finExpenseType">
+                                <option value="expense">Despesa</option>
+                                <option value="settlement">Acerto</option>
+                            </select>
+                        </div>
+                        <div class="form-row" style="margin-bottom:0;">
+                            <label for="finExpenseAmount">Valor (R$) *</label>
+                            <input type="number" id="finExpenseAmount" step="0.01" min="0.01" required placeholder="0,00">
+                        </div>
+                        <div class="form-row" style="margin-bottom:0;">
+                            <label for="finExpenseDate">Data *</label>
+                            <input type="date" id="finExpenseDate" required>
+                        </div>
+                    </div>
+
+                    <div class="form-row" style="margin-bottom:0;">
+                        <label for="finExpenseTitle">Título *</label>
+                        <input type="text" id="finExpenseTitle" required placeholder="Mercado, combustível, jantar...">
+                    </div>
+
+                    <div class="form-grid-2">
+                        <div class="form-row" style="margin-bottom:0;">
+                            <label for="finExpensePaidBy">Pago por *</label>
+                            <select id="finExpensePaidBy" required></select>
+                        </div>
+                        <div class="form-row" style="margin-bottom:0;" id="finActivityRow">
+                            <label for="finExpenseActivityId">Atividade</label>
+                            <select id="finExpenseActivityId">
+                                <option value="">Nenhuma</option>
+                            </select>
+                        </div>
+                        <div class="form-row" style="margin-bottom:0; display:none;" id="finSettlementRecipientRow">
+                            <label for="finExpensePaidTo">Para *</label>
+                            <select id="finExpensePaidTo"></select>
+                        </div>
+                    </div>
+
+                    <div class="dashboard-box" id="finSplitSection">
+                        <div class="dashboard-box-header" style="padding:8px 12px;">
+                            <span>Divisão</span>
+                            <select id="finSplitMode" class="fin-header-select" aria-label="Modo de divisão">
+                                <option value="equal">Igual</option>
+                                <option value="exact">Exato</option>
+                            </select>
+                        </div>
+                        <div class="dashboard-box-body" style="padding:10px 12px;">
+                            <div class="fin-split-list" id="finSplitParticipantsList"></div>
+                            <div class="fin-split-validation" id="finSplitValidation"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer" style="justify-content:space-between;">
+                    <div>
+                        <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnDeleteFinExpense" style="display:none; color:var(--color-danger); border-color:var(--color-danger);">
+                            Excluir
+                        </button>
+                    </div>
+                    <div style="display:flex; gap:8px;">
+                        <button type="button" class="btn-dynamics" data-close-modal>Cancelar</button>
+                        <button type="submit" class="btn-dynamics btn-dynamics-primary">Salvar</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         MODAL 5: PARTICIPANTES DO PERÍODO (FINANCEIRO)
+         ====================================================================== -->
+    <div class="modal-overlay" id="finParticipantsModal">
+        <div class="modal-box">
+            <div class="modal-header">
+                <span>Participantes</span>
+                <span style="cursor:pointer; font-size:18px;" data-close-modal>&times;</span>
+            </div>
+            <div class="modal-body">
+                <div class="fin-participants-list" id="finParticipantsList"></div>
+                <div class="fin-participant-add-row">
+                    <input type="text" id="finNewParticipantName" placeholder="Nome do convidado">
+                    <button type="button" class="btn-dynamics btn-dynamics-dark btn-dynamics-sm" id="btnAddFinParticipant">+ Adicionar</button>
+                </div>
+            </div>
+            <div class="modal-footer" style="justify-content:space-between;">
+                <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnSyncRoomParticipants">Sincronizar Sala</button>
+                <button type="button" class="btn-dynamics btn-dynamics-primary" data-close-modal>Concluir</button>
+            </div>
+        </div>
+    </div>
+
     <script src="sync.js"></script>
     <script src="app.js"></script>
+    <script src="financeiro.js"></script>
 </body>
 </html>

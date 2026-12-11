@@ -222,7 +222,9 @@
         return {
             deletedIds: {},
             resenhas: [],
-            ideas: []
+            ideas: [],
+            expenses: [],
+            periodParticipants: {}
         };
     }
 
@@ -231,7 +233,9 @@
         return {
             deletedIds: base.deletedIds && typeof base.deletedIds === 'object' ? base.deletedIds : {},
             resenhas: Array.isArray(base.resenhas) ? base.resenhas.filter(r => r && !LEGACY_DEMO_IDS.has(r.id)) : [],
-            ideas: Array.isArray(base.ideas) ? base.ideas.filter(i => i && !LEGACY_DEMO_IDS.has(i.id)) : []
+            ideas: Array.isArray(base.ideas) ? base.ideas.filter(i => i && !LEGACY_DEMO_IDS.has(i.id)) : [],
+            expenses: Array.isArray(base.expenses) ? base.expenses.filter(e => e && e.id) : [],
+            periodParticipants: base.periodParticipants && typeof base.periodParticipants === 'object' && !Array.isArray(base.periodParticipants) ? base.periodParticipants : {}
         };
     }
 
@@ -298,11 +302,33 @@
             return Array.from(map.values());
         }
 
+        const mergedPeriodParticipants = {};
+        const allPeriodKeys = new Set([
+            ...Object.keys(local.periodParticipants || {}),
+            ...Object.keys(remote.periodParticipants || {})
+        ]);
+        for (const periodId of allPeriodKeys) {
+            const locEntry = local.periodParticipants[periodId];
+            const remEntry = remote.periodParticipants[periodId];
+            const best = !locEntry
+                ? remEntry
+                : !remEntry
+                    ? locEntry
+                    : ((remEntry.updatedAt || 0) >= (locEntry.updatedAt || 0) ? remEntry : locEntry);
+            if (!best) continue;
+            if (deletedIds[periodId] && (best.updatedAt || 0) <= deletedIds[periodId]) {
+                continue;
+            }
+            mergedPeriodParticipants[periodId] = best;
+        }
+
         return {
             accentColor: remote.accentColor || local.accentColor || '#CE1522',
             deletedIds,
             resenhas: mergeCollection(local.resenhas, remote.resenhas),
-            ideas: mergeCollection(local.ideas, remote.ideas)
+            ideas: mergeCollection(local.ideas, remote.ideas),
+            expenses: mergeCollection(local.expenses, remote.expenses),
+            periodParticipants: mergedPeriodParticipants
         };
     }
 
@@ -345,21 +371,28 @@
     }
 
     function switchErpModule(modName) {
-        ui.activeErpModule = modName === 'settings' ? 'settings' : 'cronograma';
+        const valid = ['cronograma', 'financeiro', 'settings'];
+        ui.activeErpModule = valid.includes(modName) ? modName : 'cronograma';
         const isCron = ui.activeErpModule === 'cronograma';
+        const isFin = ui.activeErpModule === 'financeiro';
+        const isSet = ui.activeErpModule === 'settings';
 
         document.getElementById('moduleCronograma').style.display = isCron ? 'flex' : 'none';
-        document.getElementById('moduleSettings').style.display = isCron ? 'none' : 'block';
+        document.getElementById('moduleFinanceiro').style.display = isFin ? 'flex' : 'none';
+        document.getElementById('moduleSettings').style.display = isSet ? 'block' : 'none';
         document.getElementById('headerCronogramaControls').style.display = isCron ? 'flex' : 'none';
 
         document.getElementById('navModCronograma').classList.toggle('active', isCron);
-        document.getElementById('navModSettings').classList.toggle('active', !isCron);
+        document.getElementById('navModFinanceiro').classList.toggle('active', isFin);
+        document.getElementById('navModSettings').classList.toggle('active', isSet);
 
         if (window.innerWidth <= 768) {
             document.getElementById('leftSidebar').classList.remove('mobile-open');
         }
         if (isCron) {
             renderAll();
+        } else if (isFin && window.RezenhaFinanceiro && typeof window.RezenhaFinanceiro.render === 'function') {
+            window.RezenhaFinanceiro.render();
         }
     }
 
@@ -452,6 +485,10 @@
             timelineEl.style.display = 'flex';
             monthEl.style.display = 'none';
             renderTimelineView();
+        }
+
+        if (window.RezenhaFinanceiro && typeof window.RezenhaFinanceiro.render === 'function') {
+            window.RezenhaFinanceiro.render();
         }
     }
 
@@ -1605,10 +1642,14 @@
         document.getElementById('btnToggleDrawer').addEventListener('click', toggleDrawer);
         document.getElementById('btnCloseDrawer').addEventListener('click', toggleDrawer);
 
-        // Navegação de Módulos ERP (Cronograma / Configurações)
+        // Navegação de Módulos ERP (Cronograma / Financeiro / Configurações)
         document.getElementById('navModCronograma').addEventListener('click', (e) => {
             e.preventDefault();
             switchErpModule('cronograma');
+        });
+        document.getElementById('navModFinanceiro').addEventListener('click', (e) => {
+            e.preventDefault();
+            switchErpModule('financeiro');
         });
         document.getElementById('navModSettings').addEventListener('click', (e) => {
             e.preventDefault();
@@ -1794,6 +1835,15 @@
                     idea.updatedAt = now;
                 }
             });
+            state.expenses.forEach(exp => {
+                if (exp.resenhaId === id) {
+                    state.deletedIds[exp.id] = now;
+                }
+            });
+            state.expenses = state.expenses.filter(exp => exp.resenhaId !== id);
+            if (state.periodParticipants && state.periodParticipants[id]) {
+                delete state.periodParticipants[id];
+            }
             if (ui.focusedResenhaId === id) ui.focusedResenhaId = null;
             closeAllModals();
             commitState();
@@ -1913,6 +1963,21 @@
     // INICIALIZAÇÃO E PONTE COM SUPABASE REALTIME (sync.js)
     // ======================================================================
 
+    window.RezenhaApp = {
+        getState: () => state,
+        commitState,
+        uid,
+        escapeHtml,
+        showToast,
+        openModal,
+        closeAllModals,
+        openResenhaModal,
+        getFocusedResenhaId: () => ui.focusedResenhaId,
+        switchErpModule,
+        toDateStr,
+        formatResenhaRange
+    };
+
     function init() {
         if (window.innerWidth <= 1024) {
             document.getElementById('ideasDrawer').classList.add('collapsed');
@@ -1920,6 +1985,9 @@
         applyAccentVisual(ui.userAccent);
         bindEvents();
         renderAll();
+        if (window.RezenhaFinanceiro && typeof window.RezenhaFinanceiro.init === 'function') {
+            window.RezenhaFinanceiro.init();
+        }
 
         if (window.CronogramaSync) {
             window.CronogramaSync.init({

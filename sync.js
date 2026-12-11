@@ -23,6 +23,7 @@
     let supaClient = null;
     let currentUser = null;
     let roomsCache = [];
+    let roomMembersCache = [];
     let activeRoom = null;
     let activeChannel = null;
     let pushTimer = null;
@@ -256,6 +257,16 @@
         if (error || !data) {
             listEl.innerHTML = '<span style="font-size:11px; color:var(--color-danger);">Erro ao carregar participantes.</span>';
             return;
+        }
+
+        roomMembersCache = data.map(m => ({
+            userId: m.user_id,
+            name: m.user_name || m.user_email || 'Participante',
+            email: m.user_email || '',
+            role: m.role
+        }));
+        if (window.RezenhaFinanceiro && typeof window.RezenhaFinanceiro.onRoomMembersUpdated === 'function') {
+            window.RezenhaFinanceiro.onRoomMembersUpdated();
         }
 
         listEl.innerHTML = '';
@@ -701,6 +712,7 @@
             } else if (event === 'SIGNED_OUT') {
                 currentUser = null;
                 roomsCache = [];
+                roomMembersCache = [];
                 activeRoom = null;
                 renderAuthModalState();
             }
@@ -710,6 +722,8 @@
     window.CronogramaSync = {
         init,
         pushState,
-        saveUserAccent
+        saveUserAccent,
+        getCurrentUser: () => currentUser ? { id: currentUser.id, name: getUserDisplayName(currentUser), email: currentUser.email || '' } : null,
+        getRoomMembers: () => roomMembersCache.slice()
     };
 })();

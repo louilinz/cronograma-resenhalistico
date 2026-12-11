@@ -167,236 +167,30 @@
             .replace(/'/g, '&#39;');
     }
 
-    // Cria uma arte SVG leve em Data URI para os cards de exemplo inicial
-    function makeDemoSvgDataUri(label, sublabel, bgHex) {
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="340" viewBox="0 0 600 340">
-            <rect width="600" height="340" fill="${bgHex}"/>
-            <rect x="18" y="18" width="564" height="304" fill="none" stroke="#FFFFFF" stroke-width="2"/>
-            <text x="40" y="162" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="30" font-weight="700" letter-spacing="1">${label}</text>
-            <text x="40" y="202" fill="#FFFFFF" opacity="0.88" font-family="Segoe UI, sans-serif" font-size="16" font-weight="600">${sublabel}</text>
-        </svg>`;
-        return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
-    }
-
     // ======================================================================
-    // ESTADO INICIAL E DADOS DEMONSTRATIVOS
+    // ESTADO INICIAL LIMPO (SEM EXEMPLOS PRÉ-CARREGADOS)
     // ======================================================================
 
-    function buildDemoState() {
-        const today = startOfDay(new Date());
-        // Sábado desta semana para "Sábado a Dois"
-        const dow = today.getDay();
-        const saturdayOffset = (6 - dow + 7) % 7;
-        const sat = addDays(today, saturdayOffset);
-        const satStr = toDateStr(sat);
+    const LEGACY_DEMO_IDS = new Set([
+        'res_date_sabado', 'res_viagem_praia',
+        'idea_cafe', 'idea_mirante', 'idea_massa', 'idea_cinema',
+        'idea_gelato', 'idea_checkin', 'idea_trilha_praia', 'idea_almoco_mar'
+    ]);
 
-        // Próximo fim de semana (Sexta 18:00 até Domingo 20:00) para exemplo de Viagem
-        const nextFri = addDays(sat, 6);
-        const nextSat = addDays(sat, 7);
-        const nextSun = addDays(sat, 8);
-
-        const nowTs = Date.now();
-        const rDateId = 'res_date_sabado';
-        const rTripId = 'res_viagem_praia';
-
+    function buildEmptyState() {
         return {
-            accentColor: '#CE1522',
             deletedIds: {},
-            resenhas: [
-                {
-                    id: rDateId,
-                    title: 'Sábado Juntos (Date Completo)',
-                    startDateTime: `${satStr}T14:00`,
-                    endDateTime: `${satStr}T23:00`,
-                    color: '#CE1522',
-                    location: 'Centro & Mirante',
-                    description: 'Tarde e noite livres juntos! Ideia é começar com um café tranquilo, ver o pôr do sol e escolher na hora onde jantar.',
-                    links: [
-                        { label: 'Playlist Spotify', url: 'https://open.spotify.com' }
-                    ],
-                    photos: [
-                        makeDemoSvgDataUri('SÁBADO JUNTOS', 'JANELA 14:00 ÀS 23:00 • ROTEIRO FLEXÍVEL', '#CE1522')
-                    ],
-                    visible: true,
-                    updatedAt: nowTs
-                },
-                {
-                    id: rTripId,
-                    title: 'Viagem de Fim de Semana',
-                    startDateTime: `${toDateStr(nextFri)}T18:00`,
-                    endDateTime: `${toDateStr(nextSun)}T20:00`,
-                    color: '#0078D4',
-                    location: 'Litoral Norte',
-                    description: 'Saída sexta às 18h e retorno domingo até 20h. Colocamos várias opções de praia, trilha e restaurantes no banco para encaixar nos dias.',
-                    links: [
-                        { label: 'Reserva Pousada', url: 'https://www.booking.com' },
-                        { label: 'Rota no Maps', url: 'https://maps.google.com' }
-                    ],
-                    photos: [
-                        makeDemoSvgDataUri('VIAGEM LITORAL', 'SEXTA 18:00 ATÉ DOMINGO 20:00', '#0078D4')
-                    ],
-                    visible: true,
-                    updatedAt: nowTs
-                }
-            ],
-            ideas: [
-                {
-                    id: 'idea_cafe',
-                    resenhaId: rDateId,
-                    title: 'Café Especial & Tortas Artesanais',
-                    category: 'Gastronomia',
-                    durationMinutes: 90,
-                    cost: 'R$ 65',
-                    location: 'Cafeteria Botânica',
-                    starred: true,
-                    description: 'Ótimo para abrir a tarde às 14h30. Pedir o iced latte e a torta basca.',
-                    links: [{ label: 'Cardápio / Insta', url: 'https://instagram.com' }],
-                    photos: [
-                        makeDemoSvgDataUri('CAFÉ BOTÂNICA', 'TORTA BASCA + ICED LATTE', '#D83B01')
-                    ],
-                    scheduledDate: satStr,
-                    startTime: '14:30',
-                    endTime: '16:00',
-                    updatedAt: nowTs
-                },
-                {
-                    id: 'idea_mirante',
-                    resenhaId: rDateId,
-                    title: 'Pôr do Sol no Mirante',
-                    category: 'Passeio',
-                    durationMinutes: 90,
-                    cost: 'Gratuito',
-                    location: 'Mirante da Praça',
-                    starred: true,
-                    description: 'Chegar umas 17h15 para pegar lugar bom e tirar fotos no fim de tarde.',
-                    links: [{ label: 'Localização Maps', url: 'https://maps.google.com' }],
-                    photos: [],
-                    scheduledDate: satStr,
-                    startTime: '17:15',
-                    endTime: '18:45',
-                    updatedAt: nowTs
-                },
-                {
-                    id: 'idea_massa',
-                    resenhaId: rDateId,
-                    title: 'Jantar de Massa Fresca à Luz de Velas',
-                    category: 'Date',
-                    durationMinutes: 120,
-                    cost: 'R$ 160',
-                    location: 'Trattoria Bela Vista',
-                    starred: true,
-                    description: 'Arraste este card para as 19h30 ou 20h00 de sábado se bater vontade de comida italiana!',
-                    links: [
-                        { label: 'Reservas', url: 'https://instagram.com' },
-                        { label: 'Google Maps', url: 'https://maps.google.com' }
-                    ],
-                    photos: [
-                        makeDemoSvgDataUri('TRATTORIA', 'ARRASTE PARA A GRADE DE SÁBADO', '#CE1522'),
-                        makeDemoSvgDataUri('AMBIENTE', 'MESA NO TERRAÇO • MASSA ARTESANAL', '#111111')
-                    ],
-                    scheduledDate: null,
-                    startTime: null,
-                    endTime: null,
-                    updatedAt: nowTs
-                },
-                {
-                    id: 'idea_cinema',
-                    resenhaId: rDateId,
-                    title: 'Sessão de Cinema Cult + Pipoca',
-                    category: 'Cultura',
-                    durationMinutes: 150,
-                    cost: 'R$ 50',
-                    location: 'Cine Belas Artes',
-                    starred: false,
-                    description: 'Alternativa caso chova ou queiramos um programa mais relax antes ou depois do jantar.',
-                    links: [{ label: 'Programação', url: 'https://ingresso.com' }],
-                    photos: [],
-                    scheduledDate: null,
-                    startTime: null,
-                    endTime: null,
-                    updatedAt: nowTs
-                },
-                {
-                    id: 'idea_gelato',
-                    resenhaId: rDateId,
-                    title: 'Gelato de Pistache Fechando a Noite',
-                    category: 'Gastronomia',
-                    durationMinutes: 45,
-                    cost: 'R$ 38',
-                    location: 'Gelateria Centro',
-                    starred: false,
-                    description: 'Passada rápida de 45 min antes de encerrar às 23h.',
-                    links: [],
-                    photos: [],
-                    scheduledDate: null,
-                    startTime: null,
-                    endTime: null,
-                    updatedAt: nowTs
-                },
-                {
-                    id: 'idea_checkin',
-                    resenhaId: rTripId,
-                    title: 'Check-in na Pousada & Drinks na Varanda',
-                    category: 'Relax',
-                    durationMinutes: 90,
-                    cost: 'Incluso',
-                    location: 'Pousada Mar Azul',
-                    starred: false,
-                    description: 'Deixar as malas e descansar da estrada.',
-                    links: [],
-                    photos: [],
-                    scheduledDate: toDateStr(nextFri),
-                    startTime: '19:00',
-                    endTime: '20:30',
-                    updatedAt: nowTs
-                },
-                {
-                    id: 'idea_trilha_praia',
-                    resenhaId: rTripId,
-                    title: 'Trilha Leve + Praia Escondida',
-                    category: 'Aventura',
-                    durationMinutes: 240,
-                    cost: 'Gratuito',
-                    location: 'Praia do Bonete',
-                    starred: true,
-                    description: 'Levar água, protetor solar e snorkel. Melhor ir pela manhã no sábado!',
-                    links: [{ label: 'Guia da Trilha', url: 'https://maps.google.com' }],
-                    photos: [
-                        makeDemoSvgDataUri('PRAIA & TRILHA', 'DURAÇÃO SUGERIDA: 4 HORAS', '#107C10')
-                    ],
-                    scheduledDate: toDateStr(nextSat),
-                    startTime: '09:30',
-                    endTime: '13:30',
-                    updatedAt: nowTs
-                },
-                {
-                    id: 'idea_almoco_mar',
-                    resenhaId: rTripId,
-                    title: 'Moqueca Pé na Areia',
-                    category: 'Gastronomia',
-                    durationMinutes: 120,
-                    cost: 'R$ 180',
-                    location: 'Quiosque do Pescador',
-                    starred: true,
-                    description: 'Opção perfeita para encaixar logo depois da praia no sábado ou domingo.',
-                    links: [],
-                    photos: [],
-                    scheduledDate: null,
-                    startTime: null,
-                    endTime: null,
-                    updatedAt: nowTs
-                }
-            ]
+            resenhas: [],
+            ideas: []
         };
     }
 
     function normalizeState(raw) {
         const base = raw && typeof raw === 'object' ? raw : {};
         return {
-            accentColor: base.accentColor || '#CE1522',
             deletedIds: base.deletedIds && typeof base.deletedIds === 'object' ? base.deletedIds : {},
-            resenhas: Array.isArray(base.resenhas) ? base.resenhas : [],
-            ideas: Array.isArray(base.ideas) ? base.ideas : []
+            resenhas: Array.isArray(base.resenhas) ? base.resenhas.filter(r => r && !LEGACY_DEMO_IDS.has(r.id)) : [],
+            ideas: Array.isArray(base.ideas) ? base.ideas.filter(i => i && !LEGACY_DEMO_IDS.has(i.id)) : []
         };
     }
 
@@ -404,14 +198,16 @@
         try {
             const saved = localStorage.getItem(STORAGE_KEY);
             if (saved) {
-                return normalizeState(JSON.parse(saved));
+                const parsed = normalizeState(JSON.parse(saved));
+                saveLocalOnly(parsed);
+                return parsed;
             }
         } catch (err) {
             console.warn('Falha ao ler localStorage:', err);
         }
-        const demo = buildDemoState();
-        saveLocalOnly(demo);
-        return demo;
+        const empty = buildEmptyState();
+        saveLocalOnly(empty);
+        return empty;
     }
 
     function saveLocalOnly(s) {
@@ -813,8 +609,13 @@
         const headersRow = document.getElementById('dayHeadersRow');
         const stripRow = document.getElementById('resenhaStripRow');
         const colsGrid = document.getElementById('dayColumnsGrid');
+        const sheet = document.querySelector('.timeline-sheet');
 
-        const gridTemplate = `repeat(${days.length}, minmax(135px, 1fr))`;
+        const minColPx = 128;
+        if (sheet) {
+            sheet.style.minWidth = `${58 + days.length * minColPx}px`;
+        }
+        const gridTemplate = `repeat(${days.length}, minmax(0, 1fr))`;
         headersRow.style.gridTemplateColumns = gridTemplate;
         stripRow.style.gridTemplateColumns = gridTemplate;
         colsGrid.style.gridTemplateColumns = gridTemplate;
@@ -826,6 +627,12 @@
         const visibleResenhas = focused
             ? [focused]
             : state.resenhas.filter(r => r.visible !== false);
+
+        const hasAnyPeriodInView = days.some(d => {
+            const ds = toDateStr(d);
+            return visibleResenhas.some(r => getResenhaWindowForDate(r, ds));
+        });
+        stripRow.style.display = hasAnyPeriodInView ? 'grid' : 'none';
 
         days.forEach(dayDate => {
             const dStr = toDateStr(dayDate);
@@ -915,8 +722,8 @@
 
                 const tag = document.createElement('span');
                 tag.className = 'resenha-window-tag';
-                tag.textContent = `${r.title} (${minutesToTimeStr(win.startMin)}–${minutesToTimeStr(win.endMin)})`;
-                tag.title = focused ? 'Clique para editar a Resenha' : 'Clique para Focar nesta Resenha';
+                tag.textContent = r.title;
+                tag.title = `${r.title} (${minutesToTimeStr(win.startMin)}–${minutesToTimeStr(win.endMin)})`;
                 tag.addEventListener('click', (ev) => {
                     ev.stopPropagation();
                     if (focused) openResenhaModal(r.id);
@@ -999,8 +806,8 @@
 
         const topPx = (startMin / 60) * HOUR_HEIGHT;
         const heightPx = Math.max(22, ((endMin - startMin) / 60) * HOUR_HEIGHT);
-        const widthPct = 96 / totalCols;
-        const leftPct = 2 + colIndex * widthPct;
+        const widthPct = 94 / totalCols;
+        const leftPct = 3 + colIndex * widthPct;
 
         el.style.top = `${topPx}px`;
         el.style.height = `${heightPx}px`;
@@ -1008,22 +815,14 @@
         el.style.width = `calc(${widthPct}% - 3px)`;
         el.style.setProperty('--event-color', getIdeaAccentColor(idea));
 
-        const badges = [];
-        if (idea.starred) badges.push('&#9733;');
-        if (idea.category) badges.push(escapeHtml(idea.category));
-        if (idea.location) badges.push(escapeHtml(idea.location));
-        if (idea.photos && idea.photos.length) badges.push(`Fotos (${idea.photos.length})`);
-        if (idea.links && idea.links.length) badges.push(`Links (${idea.links.length})`);
-
         el.innerHTML = `
-            <div class="cal-resize-handle top" data-resize="top" title="Arraste para ajustar início"></div>
+            <div class="cal-resize-handle top" data-resize="top" title="Ajustar início"></div>
             <div class="cal-event-header">
                 <span class="cal-event-time">${minutesToTimeStr(startMin)} – ${minutesToTimeStr(endMin)}</span>
-                <button type="button" class="cal-event-unschedule" title="Devolver ao Banco de Rolês (sem excluir)">&times;</button>
+                <button type="button" class="cal-event-unschedule" title="Remover do horário">&times;</button>
             </div>
             <div class="cal-event-title">${escapeHtml(idea.title)}</div>
-            ${heightPx >= 52 && badges.length ? `<div class="cal-event-badges">${badges.join(' &bull; ')}</div>` : ''}
-            <div class="cal-resize-handle bottom" data-resize="bottom" title="Arraste para ajustar duração"></div>
+            <div class="cal-resize-handle bottom" data-resize="bottom" title="Ajustar duração"></div>
         `;
 
         // Botão devolver ao banco
@@ -2176,21 +1975,13 @@
                     ui.focusedResenhaId = null;
                     commitState();
                     closeAllModals();
-                    showToast('Cronograma importado com sucesso!');
+                    showToast('Cronograma importado!');
                 } catch (err) {
                     showToast('Arquivo JSON inválido.');
                 }
             };
             reader.readAsText(file);
             e.target.value = '';
-        });
-
-        document.getElementById('btnLoadDemoData').addEventListener('click', () => {
-            state = buildDemoState();
-            ui.focusedResenhaId = null;
-            commitState();
-            closeAllModals();
-            showToast('Roteiro demonstrativo restaurado!');
         });
     }
 

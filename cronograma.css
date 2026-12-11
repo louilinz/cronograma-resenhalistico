@@ -484,26 +484,41 @@
     overflow: hidden;
 }
 
+.time-grid-scroll {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: auto;
+    position: relative;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border-subtle) transparent;
+}
+
+.timeline-sheet {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
 .timeline-header {
     display: flex;
+    position: sticky;
+    top: 0;
+    z-index: 30;
     border-bottom: 1px solid var(--color-border);
     background: var(--color-bg);
     flex-shrink: 0;
+}
+
+.time-grid-body {
+    display: flex;
+    position: relative;
 }
 
 .gutter-header {
     width: var(--time-gutter-width);
     flex-shrink: 0;
     border-right: 1px solid var(--color-border);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-end;
-    padding-bottom: 8px;
-    font-size: 10px;
-    font-weight: 700;
-    color: var(--color-muted);
-    text-transform: uppercase;
+    background: var(--color-bg);
 }
 
 .day-headers-wrap {
@@ -627,15 +642,7 @@
     color: #000000;
 }
 
-/* Scrollable Time Grid Body */
-.time-grid-scroll {
-    flex: 1;
-    overflow-y: auto;
-    overflow-x: auto;
-    position: relative;
-    display: flex;
-}
-
+/* Scrollable Time Grid Gutter & Columns */
 .time-gutter {
     width: var(--time-gutter-width);
     flex-shrink: 0;
@@ -712,14 +719,18 @@
 /* Resenha Active Time Window Highlight on Hourly Column */
 .resenha-window-backdrop {
     position: absolute;
-    left: 2px;
-    right: 2px;
-    border: 1px dashed var(--resenha-color, var(--color-highlight));
+    left: 0;
+    right: 0;
+    border-top: 1px dashed var(--resenha-color, var(--color-highlight));
+    border-bottom: 1px dashed var(--resenha-color, var(--color-highlight));
     border-left: 3px solid var(--resenha-color, var(--color-highlight));
-    background-color: var(--resenha-tint, rgba(206, 21, 34, 0.06));
+    background-color: var(--resenha-tint, rgba(206, 21, 34, 0.045));
     pointer-events: none;
     z-index: 2;
     overflow: hidden;
+    display: flex;
+    justify-content: flex-end;
+    align-items: flex-start;
 }
 
 .resenha-window-tag {
@@ -730,9 +741,13 @@
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.4px;
-    padding: 1px 5px;
+    padding: 1px 6px;
     pointer-events: auto;
     cursor: pointer;
+    max-width: 92%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* Current Time Indicator Line */
@@ -1080,7 +1095,9 @@
     padding: 12px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border-subtle) transparent;
 }
 
 /* Idea Card (Dynamics Product-Card Aesthetic) */
@@ -1727,15 +1744,25 @@ body:not(.auth-gate-active) #authLandingScreen {
    PARTE 2: SHELL ERP DYNAMICS UI (QUADRADO LOGO 50x48, SIDEBAR ERP & CONFIGS)
    ========================================================================== */
 
-/* Quadrado reservado à Logo (largura da sidebar recolhida x altura do header) */
+/* Quadrado da Logo = Botão de expandir/recolher menu (largura da sidebar x altura do header) */
 .header-logo-slot {
     width: var(--sidebar-collapsed);
     height: var(--topbar-height);
+    background: transparent;
+    color: var(--color-bg);
+    border: none;
     border-right: 1px solid rgba(255, 255, 255, 0.24);
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.header-logo-slot:hover {
+    background-color: var(--color-highlight);
+    color: var(--color-highlight-text);
 }
 
 .header-brand-wrap {

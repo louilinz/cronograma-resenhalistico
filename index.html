@@ -115,9 +115,9 @@
          ====================================================================== -->
     <header class="top-bar">
         <div class="top-bar-left">
-            <div class="header-logo-slot" title="Espaço reservado à logo">
+            <button type="button" class="header-logo-slot" id="btnToggleSidebar" title="Alternar menu lateral">
                 <div class="icon-square"></div>
-            </div>
+            </button>
             <div class="header-brand-wrap">
                 <span class="header-brand-title">RE<span class="brand-s-mirror">S</span>ENHA</span>
             </div>
@@ -146,11 +146,6 @@
 
         <!-- BARRA LATERAL ESQUERDA ERP (DYNAMICS UI) -->
         <aside class="sidebar collapsed erp-sidebar" id="leftSidebar">
-            <div class="sidebar-toggle-btn" id="btnToggleSidebar" title="Expandir / recolher menu">
-                <div class="icon-wrapper"><div class="icon-square"></div></div>
-                <span class="nav-text">Recolher</span>
-            </div>
-
             <ul class="nav-list">
                 <li>
                     <a href="#cronograma" class="nav-item active" id="navModCronograma" data-erp-mod="cronograma" title="Cronograma">
@@ -216,18 +211,22 @@
                 </div>
             </section>
 
-            <!-- GRADE HORÁRIA (SEMANA / DIA / FOCO NA RESENHA) -->
+            <!-- GRADE HORÁRIA UNIFICADA (MESMO SCROLL = ALINHAMENTO 100% EXATO) -->
             <section class="timeline-container" id="timelineContainer">
-                <div class="timeline-header">
-                    <div class="gutter-header">Hora</div>
-                    <div class="day-headers-wrap">
-                        <div class="day-headers-row" id="dayHeadersRow"></div>
-                        <div class="resenha-strip-row" id="resenhaStripRow"></div>
-                    </div>
-                </div>
                 <div class="time-grid-scroll" id="timeGridScroll">
-                    <div class="time-gutter" id="timeGutter"></div>
-                    <div class="day-columns-grid" id="dayColumnsGrid"></div>
+                    <div class="timeline-sheet">
+                        <div class="timeline-header">
+                            <div class="gutter-header"></div>
+                            <div class="day-headers-wrap">
+                                <div class="day-headers-row" id="dayHeadersRow"></div>
+                                <div class="resenha-strip-row" id="resenhaStripRow" style="display:none;"></div>
+                            </div>
+                        </div>
+                        <div class="time-grid-body">
+                            <div class="time-gutter" id="timeGutter"></div>
+                            <div class="day-columns-grid" id="dayColumnsGrid"></div>
+                        </div>
+                    </div>
                 </div>
             </section>
 
@@ -377,9 +376,6 @@
                             Importar JSON
                             <input type="file" id="importJsonInput" accept="application/json" style="display:none;">
                         </label>
-                        <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnLoadDemoData">
-                            Carregar Exemplo
-                        </button>
                     </div>
                 </div>
             </div>

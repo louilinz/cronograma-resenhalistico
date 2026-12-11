@@ -34,7 +34,7 @@
 
     // Estado de UI (local ao dispositivo)
     const ui = {
-        activeErpModule: 'cronograma', // 'cronograma' | 'financeiro' | 'settings'
+        activeErpModule: 'inicio', // 'inicio' | 'cronograma' | 'financeiro' | 'settings'
         userAccent: localStorage.getItem(USER_ACCENT_KEY) || '#CE1522',
         view: window.innerWidth <= 640 ? 'day' : 'week',
         cursorDate: startOfDay(new Date()),
@@ -372,12 +372,17 @@
     }
 
     function switchErpModule(modName) {
-        const valid = ['cronograma', 'financeiro', 'settings'];
-        ui.activeErpModule = valid.includes(modName) ? modName : 'cronograma';
+        const valid = ['inicio', 'cronograma', 'financeiro', 'settings'];
+        const prevModule = ui.activeErpModule;
+        ui.activeErpModule = valid.includes(modName) ? modName : 'inicio';
+        const isHome = ui.activeErpModule === 'inicio';
         const isCron = ui.activeErpModule === 'cronograma';
         const isFin = ui.activeErpModule === 'financeiro';
         const isSet = ui.activeErpModule === 'settings';
+        if (isCron && prevModule !== 'cronograma') ui.hasAutoScrolled = false;
 
+        document.getElementById('moduleInicio').style.display = isHome ? 'flex' : 'none';
+        document.getElementById('navModInicio').classList.toggle('active', isHome);
         document.getElementById('moduleCronograma').style.display = isCron ? 'flex' : 'none';
         document.getElementById('moduleFinanceiro').style.display = isFin ? 'flex' : 'none';
         document.getElementById('moduleSettings').style.display = isSet ? 'block' : 'none';
@@ -394,6 +399,8 @@
             renderAll();
         } else if (isFin && window.RezenhaFinanceiro && typeof window.RezenhaFinanceiro.render === 'function') {
             window.RezenhaFinanceiro.render();
+        } else if (isHome && window.RezenhaDashboard && typeof window.RezenhaDashboard.render === 'function') {
+            window.RezenhaDashboard.render();
         }
     }
 
@@ -491,6 +498,9 @@
 
         if (window.RezenhaFinanceiro && typeof window.RezenhaFinanceiro.render === 'function') {
             window.RezenhaFinanceiro.render();
+        }
+        if (window.RezenhaDashboard && typeof window.RezenhaDashboard.render === 'function') {
+            window.RezenhaDashboard.render();
         }
     }
 
@@ -1750,6 +1760,10 @@
         document.getElementById('btnCloseDrawer').addEventListener('click', toggleDrawer);
 
         // Navegação de Módulos ERP (Cronograma / Financeiro / Configurações)
+        document.getElementById('navModInicio').addEventListener('click', (e) => {
+            e.preventDefault();
+            switchErpModule('inicio');
+        });
         document.getElementById('navModCronograma').addEventListener('click', (e) => {
             e.preventDefault();
             switchErpModule('cronograma');
@@ -2107,6 +2121,29 @@
         closeAllModals,
         openResenhaModal,
         getFocusedResenhaId: () => ui.focusedResenhaId,
+        getActiveModule: () => ui.activeErpModule,
+        getIdeaAccentColor,
+        openIdeaModal,
+        focusPeriod: (periodId) => {
+            switchErpModule('cronograma');
+            enterFocusMode(periodId);
+        },
+        openDay: (dateStr) => {
+            ui.focusedResenhaId = null;
+            ui.drawerFilterResenha = 'ALL';
+            ui.cursorDate = parseDateStr(dateStr);
+            ui.view = 'day';
+            switchErpModule('cronograma');
+        },
+        openCronogramaWithGroup: (groupId) => {
+            ui.activeGroupFilter = groupId || '';
+            ui.focusedResenhaId = null;
+            switchErpModule('cronograma');
+        },
+        openCronogramaDrawer: () => {
+            switchErpModule('cronograma');
+            document.getElementById('ideasDrawer').classList.remove('collapsed');
+        },
         switchErpModule,
         toDateStr,
         formatResenhaRange
@@ -2122,6 +2159,10 @@
         if (window.RezenhaFinanceiro && typeof window.RezenhaFinanceiro.init === 'function') {
             window.RezenhaFinanceiro.init();
         }
+        if (window.RezenhaDashboard && typeof window.RezenhaDashboard.init === 'function') {
+            window.RezenhaDashboard.init();
+        }
+        switchErpModule('inicio');
 
         if (window.CronogramaSync) {
             window.CronogramaSync.init({

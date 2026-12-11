@@ -2728,6 +2728,282 @@ body:not(.auth-gate-active) #authLandingScreen {
 }
 
 /* ==========================================================================
+   MÓDULO INÍCIO — DASHBOARD UNIFICADO (DYNAMICS UI — ESTRITAMENTE 0px)
+   ========================================================================== */
+
+.dash-module-shell {
+    flex-direction: column;
+    background: var(--color-bg);
+}
+
+.dash-greeting {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--color-text);
+}
+
+.dash-workspace {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+}
+
+.dash-inner {
+    max-width: 1120px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.dash-pix-banner {
+    border: 1px solid var(--color-border);
+    border-left: 4px solid var(--color-highlight);
+    background: var(--color-surface);
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.dash-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+}
+
+.dash-kpi-card {
+    border: 1px solid var(--color-border);
+    background: var(--color-bg);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    text-align: left;
+    cursor: pointer;
+    transition: box-shadow 0.12s ease;
+    font-family: inherit;
+}
+
+.dash-kpi-card:hover {
+    box-shadow: 2px 2px 0 var(--color-border);
+}
+
+.dash-kpi-val {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--color-text);
+    line-height: 1.2;
+}
+
+.dash-kpi-val.is-positive {
+    color: #107C10;
+}
+
+.dash-kpi-val.is-negative {
+    color: var(--color-danger);
+}
+
+.dash-kpi-sub {
+    font-size: 11px;
+    color: var(--color-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+.dash-main-grid {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 16px;
+    align-items: start;
+}
+
+.dash-col {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+
+.dash-spotlight {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.dash-spotlight-head {
+    display: flex;
+    gap: 10px;
+    align-items: stretch;
+}
+
+.dash-spotlight-bar {
+    width: 5px;
+    flex-shrink: 0;
+    background: var(--color-highlight);
+}
+
+.dash-spotlight-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--color-text);
+    margin: 0 0 3px 0;
+}
+
+.dash-spotlight-meta {
+    font-size: 11px;
+    color: var(--color-muted);
+}
+
+.dash-spotlight-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+}
+
+.dash-mini-metric {
+    border: 1px solid var(--color-border-subtle);
+    background: var(--color-surface);
+    padding: 7px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.dash-mini-metric span {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--color-muted);
+}
+
+.dash-mini-metric strong {
+    font-size: 13px;
+    color: var(--color-text);
+}
+
+.dash-progress-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.dash-progress-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--color-muted);
+    font-weight: 600;
+}
+
+.dash-progress-track {
+    height: 7px;
+    border: 1px solid var(--color-border-subtle);
+    background: var(--color-surface);
+}
+
+.dash-progress-fill {
+    height: 100%;
+    background: var(--color-highlight);
+}
+
+.dash-actions-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.dash-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.dash-list-row {
+    border: 1px solid var(--color-border-subtle);
+    background: var(--color-bg);
+    padding: 8px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    cursor: pointer;
+}
+
+.dash-list-row:hover {
+    border-color: var(--color-border);
+}
+
+.dash-list-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.dash-time-tag {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 2px 6px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.dash-row-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--color-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dash-row-sub {
+    font-size: 11px;
+    color: var(--color-muted);
+}
+
+.dash-group-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+
+.dash-group-pill {
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 9px;
+    cursor: pointer;
+}
+
+.dash-group-pill:hover {
+    background: var(--color-text);
+    color: var(--color-bg);
+}
+
+.dash-empty-note {
+    font-size: 12px;
+    color: var(--color-muted);
+    padding: 4px 0;
+}
+
+/* ==========================================================================
    RESPONSIVENESS
    ========================================================================== */
 
@@ -2747,6 +3023,12 @@ body:not(.auth-gate-active) #authLandingScreen {
 }
 
 @media screen and (max-width: 1024px) {
+    .dash-kpi-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+    .dash-main-grid {
+        grid-template-columns: 1fr;
+    }
     .theme-dots {
         display: none;
     }
@@ -2901,5 +3183,19 @@ body:not(.auth-gate-active) #authLandingScreen {
     }
     .fin-pix-copy-box {
         flex-wrap: wrap;
+    }
+    .dash-workspace {
+        padding: 12px;
+    }
+    .dash-kpi-grid {
+        grid-template-columns: 1fr;
+        gap: 8px;
+    }
+    .dash-spotlight-metrics {
+        grid-template-columns: 1fr;
+    }
+    .dash-pix-banner {
+        flex-direction: column;
+        align-items: flex-start;
     }
 }

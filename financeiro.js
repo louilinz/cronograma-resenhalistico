@@ -1834,19 +1834,97 @@
         render();
     }
 
+    function getGlobalSnapshot() {
+        if (!app()) {
+            return { myNetCents: 0, myDebts: [], myReceivables: [], pendingToConfirm: [], periodStats: {} };
+        }
+        const st = app().getState();
+        const periods = getSortedPeriods();
+        const curUser = syncApi() && typeof syncApi().getCurrentUser === 'function' ? syncApi().getCurrentUser() : null;
+        const myUid = curUser ? curUser.id : null;
+        const acertos = syncApi() && typeof syncApi().getAcertosPix === 'function' ? syncApi().getAcertosPix() : [];
+
+        let myNetCents = 0;
+        const myDebts = [];
+        const myReceivables = [];
+        const periodStats = {};
+
+        periods.forEach(p => {
+            const pExpenses = (st.expenses || []).filter(e => e.resenhaId === p.id);
+            const members = mergeRoomMembersIntoPeriod(p.id, false);
+            const activeMembers = members.filter(m => m.active !== false);
+            const myPartId = findMyParticipantId(members);
+            const regular = pExpenses.filter(e => e.type !== 'settlement');
+            const totalCents = regular.reduce((acc, e) => acc + (Number(e.amountCents) || 0), 0);
+
+            periodStats[p.id] = {
+                totalCents,
+                expenseCount: regular.length,
+                participantCount: activeMembers.length || members.length
+            };
+
+            if (!pExpenses.length) return;
+            const balances = computeAllBalances(pExpenses, members);
+            const myBal = balances.find(b => myUid ? b.userId === myUid : b.id === myPartId);
+            if (myBal) myNetCents += myBal.netCents;
+
+            const transfers = computeMinimalTransfers(balances);
+            const originSummary = buildPeriodOriginSummary(p, pExpenses);
+
+            transfers.forEach(t => {
+                const pending = findMatchingPendingAcerto(p.id, t);
+                const isMineToPay = myUid ? (t.fromUserId === myUid) : (t.fromId === myPartId);
+                const isMineToReceive = myUid ? (t.toUserId === myUid) : (t.toId === myPartId);
+                if (isMineToPay) myDebts.push({ period: p, transfer: t, originSummary, pending });
+                else if (isMineToReceive) myReceivables.push({ period: p, transfer: t, originSummary, pending });
+            });
+        });
+
+        const pendingToConfirm = myUid
+            ? acertos.filter(a => a.status === 'pending' && a.to_user_id === myUid)
+            : [];
+
+        return { myNetCents, myDebts, myReceivables, pendingToConfirm, periodStats };
+    }
+
+    function openTab(tabName, periodId = null) {
+        if (periodId) selectedPeriodId = periodId;
+        activeTab = (tabName === 'balances' || tabName === 'settlements') ? tabName : 'expenses';
+        app().switchErpModule('financeiro');
+        render();
+    }
+
+    function openNewExpense(periodId = null) {
+        if (periodId) selectedPeriodId = periodId;
+        app().switchErpModule('financeiro');
+        render();
+        openExpenseModal();
+    }
+
     function onRoomMembersUpdated() {
-        if (!app() || !selectedPeriodId) return;
-        mergeRoomMembersIntoPeriod(selectedPeriodId, false);
+        if (!app()) return;
+        if (selectedPeriodId) {
+            mergeRoomMembersIntoPeriod(selectedPeriodId, false);
+        }
         render();
         if (document.getElementById('finParticipantsModal')?.classList.contains('open')) {
             renderParticipantsModalList();
+        }
+        if (window.RezenhaDashboard && typeof window.RezenhaDashboard.render === 'function') {
+            window.RezenhaDashboard.render();
         }
     }
 
     window.RezenhaFinanceiro = {
         init,
         render,
-        onRoomMembersUpdated
+        onRoomMembersUpdated,
+        getGlobalSnapshot,
+        openTab,
+        openNewExpense,
+        confirmReceiptForAcerto,
+        copyPixText,
+        formatBRL
     };
 
     if (window.RezenhaApp) {

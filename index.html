@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Rezenha</title>
     <link rel="stylesheet" href="dynamics-ui.css">
-    <link rel="stylesheet" href="cronograma.css?v=20261211-etapa4">
+    <link rel="stylesheet" href="cronograma.css?v=20261211-dash1">
     <!-- Supabase JS SDK v2 para sincronização em tempo real (com fallback offline automático) -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
 </head>
@@ -123,7 +123,7 @@
             </div>
         </div>
 
-        <div class="top-bar-right" id="headerCronogramaControls">
+        <div class="top-bar-right" id="headerCronogramaControls" style="display:none;">
             <div class="top-bar-center">
                 <button type="button" class="topbar-nav-btn" id="btnToday">Hoje</button>
                 <button type="button" class="topbar-nav-btn topbar-arrow-btn" id="btnPrevPeriod" title="Anterior">&#8249;</button>
@@ -148,7 +148,13 @@
         <aside class="sidebar collapsed erp-sidebar" id="leftSidebar">
             <ul class="nav-list">
                 <li>
-                    <a href="#cronograma" class="nav-item active" id="navModCronograma" data-erp-mod="cronograma" title="Cronograma">
+                    <a href="#inicio" class="nav-item active" id="navModInicio" data-erp-mod="inicio" title="Início">
+                        <div class="icon-wrapper"><div class="icon-square"></div></div>
+                        <span class="nav-text">Início</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="#cronograma" class="nav-item" id="navModCronograma" data-erp-mod="cronograma" title="Cronograma">
                         <div class="icon-wrapper"><div class="icon-square"></div></div>
                         <span class="nav-text">Cronograma</span>
                     </a>
@@ -175,8 +181,92 @@
             </div>
         </aside>
 
+        <!-- MÓDULO 0: INÍCIO (DASHBOARD UNIFICADO) -->
+        <section class="erp-module-shell dash-module-shell" id="moduleInicio">
+            <div class="module-subbar">
+                <div class="module-subbar-left">
+                    <span class="dash-greeting" id="dashGreeting">Início</span>
+                </div>
+                <div class="module-subbar-right">
+                    <button type="button" class="btn-dynamics btn-dynamics-primary btn-dynamics-sm" id="btnDashNewPeriod">+ Período</button>
+                    <button type="button" class="btn-dynamics btn-dynamics-dark btn-dynamics-sm" id="btnDashNewIdea">+ Atividade</button>
+                    <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnDashNewExpense">+ Despesa</button>
+                </div>
+            </div>
+
+            <div class="dash-workspace">
+                <div class="dash-inner">
+                    <div class="dash-pix-banner" id="dashPixAlert" style="display:none;">
+                        <span>Cadastre sua Chave Pix para facilitar acertos nos períodos.</span>
+                        <button type="button" class="btn-dynamics btn-dynamics-dark btn-dynamics-sm" id="btnDashSetupPix">Configurar Pix</button>
+                    </div>
+
+                    <div class="dash-kpi-grid">
+                        <button type="button" class="dash-kpi-card" id="dashKpiNextPeriod">
+                            <span class="fin-kpi-label">Próximo Período</span>
+                            <strong class="dash-kpi-val" id="dashKpiNextVal">—</strong>
+                            <span class="dash-kpi-sub" id="dashKpiNextSub">Nenhum agendado</span>
+                        </button>
+                        <button type="button" class="dash-kpi-card" id="dashKpiNetBalance">
+                            <span class="fin-kpi-label">Saldo Geral</span>
+                            <strong class="dash-kpi-val" id="dashKpiBalanceVal">R$ 0,00</strong>
+                            <span class="dash-kpi-sub" id="dashKpiBalanceSub">Quitado</span>
+                        </button>
+                        <button type="button" class="dash-kpi-card" id="dashKpiPendingAcertos">
+                            <span class="fin-kpi-label">Acertos</span>
+                            <strong class="dash-kpi-val" id="dashKpiAcertosVal">0</strong>
+                            <span class="dash-kpi-sub" id="dashKpiAcertosSub">Nenhuma pendência</span>
+                        </button>
+                        <button type="button" class="dash-kpi-card" id="dashKpiBacklog">
+                            <span class="fin-kpi-label">Atividades Pendentes</span>
+                            <strong class="dash-kpi-val" id="dashKpiBacklogVal">0</strong>
+                            <span class="dash-kpi-sub" id="dashKpiBacklogSub">Sem horário definido</span>
+                        </button>
+                    </div>
+
+                    <div class="dash-main-grid">
+                        <div class="dash-col">
+                            <div class="dashboard-box">
+                                <div class="dashboard-box-header">
+                                    <span>Em Destaque</span>
+                                    <span class="fin-header-badge" id="dashSpotlightBadge">—</span>
+                                </div>
+                                <div class="dashboard-box-body" id="dashSpotlightBody"></div>
+                            </div>
+
+                            <div class="dashboard-box">
+                                <div class="dashboard-box-header">
+                                    <span>Próximos 7 dias</span>
+                                    <button type="button" class="btn-dynamics btn-dynamics-sm fin-header-btn" id="btnDashOpenCronograma">Cronograma</button>
+                                </div>
+                                <div class="dashboard-box-body" id="dashUpcomingBody"></div>
+                            </div>
+                        </div>
+
+                        <div class="dash-col">
+                            <div class="dashboard-box">
+                                <div class="dashboard-box-header">
+                                    <span>Acertos &amp; Pix</span>
+                                    <button type="button" class="btn-dynamics btn-dynamics-sm fin-header-btn" id="btnDashOpenAcertos">Ver todos</button>
+                                </div>
+                                <div class="dashboard-box-body" id="dashAcertosBody"></div>
+                            </div>
+
+                            <div class="dashboard-box">
+                                <div class="dashboard-box-header">
+                                    <span>Períodos &amp; Grupos</span>
+                                    <button type="button" class="btn-dynamics btn-dynamics-sm fin-header-btn" id="btnDashOpenSettings">Grupos</button>
+                                </div>
+                                <div class="dashboard-box-body" id="dashOverviewBody"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
         <!-- MÓDULO 1: CRONOGRAMA -->
-        <div class="erp-module-shell" id="moduleCronograma">
+        <div class="erp-module-shell" id="moduleCronograma" style="display:none;">
             <main class="calendar-workspace">
                 <!-- BARRA DE AÇÕES DO MÓDULO CRONOGRAMA -->
                 <div class="module-subbar">
@@ -894,8 +984,9 @@
         </div>
     </div>
 
-    <script src="sync.js?v=20261211-etapa4"></script>
-    <script src="app.js?v=20261211-etapa4"></script>
-    <script src="financeiro.js?v=20261211-etapa4"></script>
+    <script src="sync.js?v=20261211-dash1"></script>
+    <script src="app.js?v=20261211-dash1"></script>
+    <script src="financeiro.js?v=20261211-dash1"></script>
+    <script src="dashboard.js?v=20261211-dash1"></script>
 </body>
 </html>

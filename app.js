@@ -34,10 +34,11 @@
 
     // Estado de UI (local ao dispositivo)
     const ui = {
-        activeErpModule: 'cronograma', // 'cronograma' | 'settings'
+        activeErpModule: 'cronograma', // 'cronograma' | 'financeiro' | 'settings'
         userAccent: localStorage.getItem(USER_ACCENT_KEY) || '#CE1522',
         view: window.innerWidth <= 640 ? 'day' : 'week',
         cursorDate: startOfDay(new Date()),
+        activeGroupFilter: '',      // UUID do grupo selecionado ou '' = Todos
         focusedResenhaId: null,     // ID do Período em Modo Foco (ou null = Todos)
         drawerTab: 'unscheduled',   // 'unscheduled' | 'all' | 'starred'
         drawerFilterResenha: 'ALL', // 'ALL' | 'NONE' | resenhaId
@@ -470,6 +471,7 @@
         }
 
         renderTopBar();
+        renderToolbarGroupFilter();
         renderToolbarPeriodSelect();
         renderFocusBanner();
         renderDrawerControlsAndList();
@@ -531,10 +533,51 @@
         }
     }
 
+    function getPeriodGroupIds(periodId) {
+        if (window.CronogramaSync && typeof window.CronogramaSync.getPeriodGroupIds === 'function') {
+            const syncIds = window.CronogramaSync.getPeriodGroupIds(periodId);
+            if (syncIds.length) return syncIds;
+        }
+        const r = state.resenhas.find(x => x.id === periodId);
+        return Array.isArray(r?.groupIds) ? r.groupIds : [];
+    }
+
+    function getVisibleResenhas() {
+        const list = state.resenhas.filter(r => r.visible !== false);
+        if (!ui.activeGroupFilter) return list;
+        return list.filter(r => getPeriodGroupIds(r.id).includes(ui.activeGroupFilter));
+    }
+
+    function renderToolbarGroupFilter() {
+        const sel = document.getElementById('toolbarGroupFilter');
+        if (!sel) return;
+        const groups = window.CronogramaSync && typeof window.CronogramaSync.getGroups === 'function'
+            ? window.CronogramaSync.getGroups()
+            : [];
+        if (!groups.length) {
+            ui.activeGroupFilter = '';
+            sel.style.display = 'none';
+            return;
+        }
+        sel.style.display = '';
+        sel.innerHTML = `<option value="">Todos os grupos</option>`;
+        groups.forEach(g => {
+            const opt = document.createElement('option');
+            opt.value = g.id;
+            opt.textContent = g.name;
+            if (ui.activeGroupFilter === g.id) opt.selected = true;
+            sel.appendChild(opt);
+        });
+        if (ui.activeGroupFilter && !groups.some(g => g.id === ui.activeGroupFilter)) {
+            ui.activeGroupFilter = '';
+            sel.value = '';
+        }
+    }
+
     function renderToolbarPeriodSelect() {
         const sel = document.getElementById('toolbarPeriodSelect');
         if (!sel) return;
-        const sorted = [...state.resenhas].sort((a, b) => (a.startDateTime || '').localeCompare(b.startDateTime || ''));
+        const sorted = [...getVisibleResenhas()].sort((a, b) => (a.startDateTime || '').localeCompare(b.startDateTime || ''));
         if (!sorted.length) {
             sel.style.display = 'none';
             return;
@@ -711,7 +754,7 @@
 
         const visibleResenhas = focused
             ? [focused]
-            : state.resenhas.filter(r => r.visible !== false);
+            : getVisibleResenhas();
 
         const hasAnyPeriodInView = days.some(d => {
             const ds = toDateStr(d);
@@ -1181,7 +1224,7 @@
             });
 
             // Resenhas visíveis no dia
-            state.resenhas.filter(r => r.visible !== false && getResenhaWindowForDate(r, dStr)).forEach(r => {
+            getVisibleResenhas().filter(r => getResenhaWindowForDate(r, dStr)).forEach(r => {
                 const tag = document.createElement('div');
                 tag.className = 'month-item is-resenha';
                 tag.style.setProperty('--item-color', r.color || '#CE1522');
@@ -1230,7 +1273,7 @@
                 const idea = state.ideas.find(x => x.id === ideaId);
                 if (!idea) return;
                 const dur = Number(idea.durationMinutes) || 90;
-                const dayRes = state.resenhas.find(r => r.visible !== false && getResenhaWindowForDate(r, dStr));
+                const dayRes = getVisibleResenhas().find(r => getResenhaWindowForDate(r, dStr));
                 const win = dayRes ? getResenhaWindowForDate(dayRes, dStr) : null;
                 const startMin = win ? win.startMin : 14 * 60;
                 const endMin = Math.min(1440, startMin + dur);
@@ -1501,8 +1544,72 @@
         linksList.innerHTML = '';
         (existing?.links || []).forEach(l => addDynamicLinkRow('resenhaLinksList', l.label, l.url));
 
-        document.getElementById('btnDeleteResenha').style.display = existing ? 'inline-flex' : 'none';
+        const isOwner = !existing || !window.CronogramaSync || window.CronogramaSync.isPeriodOwner(existing.id);
+
+        // Grupos concatenáveis no Período
+        const groupsListEl = document.getElementById('resenhaGroupsList');
+        groupsListEl.innerHTML = '';
+        const groups = window.CronogramaSync && typeof window.CronogramaSync.getGroups === 'function'
+            ? window.CronogramaSync.getGroups()
+            : [];
+        const activeGrpIds = new Set(existing ? getPeriodGroupIds(existing.id) : (ui.activeGroupFilter ? [ui.activeGroupFilter] : []));
+
+        if (!groups.length) {
+            groupsListEl.innerHTML = '<span style="font-size:11px; color:var(--color-muted);">Crie grupos em Configurações para vincular aqui.</span>';
+        } else {
+            groups.forEach(g => {
+                const lbl = document.createElement('label');
+                lbl.className = 'resenha-group-chip';
+                lbl.innerHTML = `
+                    <input type="checkbox" data-res-grp="${escapeHtml(g.id)}" ${activeGrpIds.has(g.id) ? 'checked' : ''} ${isOwner ? '' : 'disabled'}>
+                    <span>${escapeHtml(g.name)}</span>
+                `;
+                groupsListEl.appendChild(lbl);
+            });
+        }
+
+        // Convite direto e convidados do período (após persistido)
+        const inviteBox = document.getElementById('resenhaDirectInviteBox');
+        const hasPersisted = Boolean(existing && window.CronogramaSync?.hasPersistedPeriod?.(existing.id));
+        if (hasPersisted) {
+            inviteBox.style.display = 'block';
+            document.getElementById('btnRotatePeriodInvite').style.display = isOwner ? 'inline-flex' : 'none';
+            renderResenhaGuestsList(existing.id, isOwner);
+        } else {
+            inviteBox.style.display = 'none';
+        }
+
+        document.getElementById('btnDeleteResenha').style.display = (existing && isOwner) ? 'inline-flex' : 'none';
         openModal('resenhaModal');
+    }
+
+    function renderResenhaGuestsList(periodId, isOwner) {
+        const listEl = document.getElementById('resenhaGuestsList');
+        if (!listEl) return;
+        const guests = window.CronogramaSync && typeof window.CronogramaSync.getPeriodGuests === 'function'
+            ? window.CronogramaSync.getPeriodGuests(periodId)
+            : [];
+        listEl.innerHTML = '';
+        if (!guests.length) {
+            listEl.innerHTML = '<span style="font-size:11px; color:var(--color-muted);">Nenhum convidado avulso neste período.</span>';
+            return;
+        }
+        guests.forEach(g => {
+            const row = document.createElement('div');
+            row.className = 'resenha-guest-row';
+            row.innerHTML = `
+                <span><strong>${escapeHtml(g.name)}</strong> ${g.email ? `<span style="color:var(--color-muted);">(${escapeHtml(g.email)})</span>` : ''}</span>
+                ${isOwner ? `<button type="button" class="btn-dynamics btn-dynamics-sm" data-rem-guest="${escapeHtml(g.userId)}" style="padding:2px 6px; font-size:10px;">Remover</button>` : ''}
+            `;
+            const remBtn = row.querySelector('[data-rem-guest]');
+            if (remBtn) {
+                remBtn.addEventListener('click', async () => {
+                    const ok = await window.CronogramaSync.removePeriodGuest(periodId, remBtn.dataset.remGuest);
+                    if (ok) renderResenhaGuestsList(periodId, isOwner);
+                });
+            }
+            listEl.appendChild(row);
+        });
     }
 
     function openIdeaModal(ideaId = null, opts = {}) {
@@ -1689,7 +1796,15 @@
         document.getElementById('btnPrevPeriod').addEventListener('click', () => navigatePeriod(-1));
         document.getElementById('btnNextPeriod').addEventListener('click', () => navigatePeriod(1));
 
-        // Seletor de Período em Foco na subbar do Cronograma
+        // Filtro por Grupo e Seletor de Período em Foco na subbar do Cronograma
+        document.getElementById('toolbarGroupFilter').addEventListener('change', (e) => {
+            ui.activeGroupFilter = e.target.value;
+            if (ui.focusedResenhaId && !getVisibleResenhas().some(r => r.id === ui.focusedResenhaId)) {
+                ui.focusedResenhaId = null;
+            }
+            renderAll();
+        });
+
         document.getElementById('toolbarPeriodSelect').addEventListener('change', (e) => {
             const val = e.target.value;
             if (!val) exitFocusMode();
@@ -1760,9 +1875,17 @@
             openResenhaModal(null, slot);
         });
 
-        // Links nos Modais
+        // Links nos Modais & Convite de Período
         document.getElementById('btnAddResenhaLink').addEventListener('click', () => addDynamicLinkRow('resenhaLinksList'));
         document.getElementById('btnAddIdeaLink').addEventListener('click', () => addDynamicLinkRow('ideaLinksList'));
+        document.getElementById('btnCopyPeriodInvite').addEventListener('click', () => {
+            const pid = document.getElementById('resenhaId').value;
+            if (pid && window.CronogramaSync) window.CronogramaSync.copyPeriodInviteLink(pid);
+        });
+        document.getElementById('btnRotatePeriodInvite').addEventListener('click', () => {
+            const pid = document.getElementById('resenhaId').value;
+            if (pid && window.CronogramaSync) window.CronogramaSync.rotatePeriodInviteLink(pid);
+        });
 
         document.getElementById('ideaIsScheduled').addEventListener('change', (e) => {
             document.getElementById('ideaScheduleFields').style.display = e.target.checked ? 'block' : 'none';
@@ -1794,8 +1917,14 @@
             let albumUrl = document.getElementById('resenhaAlbumUrl').value.trim();
             if (albumUrl && !/^https?:\/\//i.test(albumUrl)) albumUrl = 'https://' + albumUrl;
 
+            const existingRes = state.resenhas.find(r => r.id === id);
+            const selectedGroupIds = Array.from(document.querySelectorAll('#resenhaGroupsList input[data-res-grp]:checked'))
+                .map(el => el.dataset.resGrp);
+
             const record = {
                 id,
+                ownerId: existingRes?.ownerId || '',
+                inviteToken: existingRes?.inviteToken || '',
                 title: document.getElementById('resenhaTitle').value.trim(),
                 startDateTime: startVal,
                 endDateTime: endVal,
@@ -1804,6 +1933,7 @@
                 albumUrl,
                 description: document.getElementById('resenhaDesc').value.trim(),
                 links: collectDynamicLinks('resenhaLinksList'),
+                groupIds: selectedGroupIds,
                 visible: true,
                 updatedAt: Date.now()
             };
@@ -1811,6 +1941,10 @@
             const idx = state.resenhas.findIndex(r => r.id === id);
             if (idx >= 0) state.resenhas[idx] = record;
             else state.resenhas.push(record);
+
+            if (window.CronogramaSync?.hasPersistedPeriod?.(id) && window.CronogramaSync.isPeriodOwner(id)) {
+                window.CronogramaSync.savePeriodGroups(id, selectedGroupIds);
+            }
 
             closeAllModals();
             if (focusAfterSave) {

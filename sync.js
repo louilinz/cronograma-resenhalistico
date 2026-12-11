@@ -1,6 +1,6 @@
 /* ==========================================================================
-   CRONOGRAMA RESENHALÍSTICO — GOOGLE AUTH + SALAS PRIVADAS (SUPABASE)
-   Zero acesso anônimo | RLS por membro autenticado | Realtime Broadcast + DB
+   REƧENHA — GOOGLE AUTH + AGENDA UNIFICADA + GRUPOS & CONVITES (SUPABASE)
+   Zero acesso anônimo | Perfis com Chave Pix | RLS por Período e Grupo
    ========================================================================== */
 
 (function () {
@@ -9,8 +9,10 @@
     const SUPABASE_URL = 'https://dabpxgzhfjolmdzzmidr.supabase.co';
     const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_-VxjnIN7JDDSjxMZY1NBtg_CrMj0kao';
 
-    const ACTIVE_ROOM_KEY = 'cronograma_active_room_uuid_v2';
+    const ACTIVE_GROUP_KEY = 'rezenha_active_group_v3';
     const PENDING_INVITE_KEY = 'cronograma_pending_invite_v2';
+    const PENDING_GROUP_INVITE_KEY = 'rezenha_pending_group_invite_v3';
+    const PENDING_PERIOD_INVITE_KEY = 'rezenha_pending_period_invite_v3';
     const CLIENT_SESSION_ID = 'cli_' + Math.random().toString(36).slice(2, 10);
 
     let hooks = {
@@ -22,21 +24,29 @@
 
     let supaClient = null;
     let currentUser = null;
-    let roomsCache = [];
-    let roomMembersCache = [];
-    let activeRoom = null;
-    let activeChannel = null;
-    let pushTimer = null;
     let isBootstrappingAuth = false;
+    let pushTimer = null;
+    let syncQueuePromise = Promise.resolve();
+
+    // Caches em memória do workspace unificado
+    let profilesMap = new Map();       // user_id -> { user_id, display_name, email, avatar_url, pix_key }
+    let groupsCache = [];              // [{ id, name, owner_id, invite_token, created_at }]
+    let groupMembersMap = new Map();   // grupo_id -> [{ grupo_id, user_id, role, joined_at }]
+    let periodosCache = new Map();     // periodo_id -> db row
+    let periodoGroupsMap = new Map();  // periodo_id -> [grupo_id]
+    let periodoGuestsMap = new Map();  // periodo_id -> [{ periodo_id, user_id, role }]
+    let activeGroupId = localStorage.getItem(ACTIVE_GROUP_KEY) || '';
+    let periodChannels = new Map();    // periodo_id -> RealtimeChannel
+
     let vizTimer = null;
     let vizIndex = 0;
 
     const VIZ_SCENES = [
         { hex: '#CE1522', tint: 'rgba(206, 21, 34, 0.09)', badge: 'CRONOGRAMA', caption: '01 / Períodos e grade horária' },
-        { hex: '#0078D4', tint: 'rgba(0, 120, 212, 0.09)',  badge: 'ATIVIDADES', caption: '02 / Encaixe fluido de horários' },
-        { hex: '#107C10', tint: 'rgba(16, 124, 16, 0.09)',  badge: 'TEMPO REAL', caption: '03 / Salas privadas sincronizadas' },
-        { hex: '#5C2D91', tint: 'rgba(92, 45, 145, 0.09)',  badge: 'MODO FOCO',  caption: '04 / Visão dedicada por período' },
-        { hex: '#D83B01', tint: 'rgba(216, 59, 1, 0.09)',   badge: 'PERSONALIZÁVEL', caption: '05 / Cores e módulos estilo ERP' }
+        { hex: '#0078D4', tint: 'rgba(0, 120, 212, 0.09)', badge: 'FINANCEIRO', caption: '02 / Rateio e acertos via Pix' },
+        { hex: '#107C10', tint: 'rgba(16, 124, 16, 0.09)', badge: 'GRUPOS',     caption: '03 / Turmas e convites por período' },
+        { hex: '#5C2D91', tint: 'rgba(92, 45, 145, 0.09)', badge: 'MODO FOCO',  caption: '04 / Visão dedicada por período' },
+        { hex: '#D83B01', tint: 'rgba(216, 59, 1, 0.09)',  badge: 'PERSONALIZÁVEL', caption: '05 / Cores e módulos estilo ERP' }
     ];
 
     function escapeHtml(str) {
@@ -52,6 +62,22 @@
         const arr = new Uint8Array(bytesLen);
         window.crypto.getRandomValues(arr);
         return Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function copyTextSafe(text) {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(text).catch(() => {});
+            return;
+        }
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (_) {}
+        ta.remove();
     }
 
     function getUserDisplayName(user) {
@@ -77,6 +103,7 @@
             el.textContent = initial;
         }
     }
+
     function setSyncUiStatus(mode, labelText) {
         const dot = document.getElementById('syncDot');
         const lbl = document.getElementById('syncLabel');
@@ -91,21 +118,40 @@
 
     function captureInviteFromUrl() {
         const url = new URL(window.location.href);
-        const token = url.searchParams.get('convite');
-        if (token && token.trim().length >= 16) {
-            localStorage.setItem(PENDING_INVITE_KEY, token.trim());
-            url.searchParams.delete('convite');
-            history.replaceState(null, '', url.pathname + (url.search ? url.search : '') + url.hash);
+        let changed = false;
+
+        const grpToken = url.searchParams.get('grupo');
+        if (grpToken && grpToken.trim().length >= 16) {
+            localStorage.setItem(PENDING_GROUP_INVITE_KEY, grpToken.trim());
+            url.searchParams.delete('grupo');
+            changed = true;
         }
 
-        // Captura eventual erro retornado pelo provedor OAuth na URL
+        const perToken = url.searchParams.get('periodo');
+        if (perToken && perToken.trim().length >= 16) {
+            localStorage.setItem(PENDING_PERIOD_INVITE_KEY, perToken.trim());
+            url.searchParams.delete('periodo');
+            changed = true;
+        }
+
+        const legacyToken = url.searchParams.get('convite');
+        if (legacyToken && legacyToken.trim().length >= 16) {
+            localStorage.setItem(PENDING_INVITE_KEY, legacyToken.trim());
+            url.searchParams.delete('convite');
+            changed = true;
+        }
+
         const errDesc = url.searchParams.get('error_description') || new URLSearchParams(url.hash.replace(/^#/, '')).get('error_description');
         if (errDesc) {
             showLandingError(decodeURIComponent(errDesc.replace(/\+/g, ' ')));
             url.searchParams.delete('error');
             url.searchParams.delete('error_code');
             url.searchParams.delete('error_description');
-            history.replaceState(null, '', url.pathname + (url.search ? url.search : ''));
+            changed = true;
+        }
+
+        if (changed) {
+            history.replaceState(null, '', url.pathname + (url.search ? url.search : '') + url.hash);
         }
 
         updatePendingInviteBanner();
@@ -152,10 +198,14 @@
     }
 
     function updatePendingInviteBanner() {
-        const pending = localStorage.getItem(PENDING_INVITE_KEY);
+        const hasPending = Boolean(
+            localStorage.getItem(PENDING_GROUP_INVITE_KEY) ||
+            localStorage.getItem(PENDING_PERIOD_INVITE_KEY) ||
+            localStorage.getItem(PENDING_INVITE_KEY)
+        );
         const landingInvite = document.getElementById('landingInviteNotice');
         if (landingInvite) {
-            landingInvite.style.display = (pending && !currentUser) ? 'block' : 'none';
+            landingInvite.style.display = (hasPending && !currentUser) ? 'block' : 'none';
         }
     }
 
@@ -178,28 +228,66 @@
         });
     }
 
-    async function leaveRealtimeChannel() {
+    // ======================================================================
+    // REALTIME POR PERÍODO
+    // ======================================================================
+
+    async function leaveAllPeriodChannels() {
         if (pushTimer) {
             clearTimeout(pushTimer);
             pushTimer = null;
         }
-        if (activeChannel && supaClient) {
-            try {
-                await supaClient.removeChannel(activeChannel);
-            } catch (_) {}
+        if (supaClient) {
+            for (const ch of periodChannels.values()) {
+                try { await supaClient.removeChannel(ch); } catch (_) {}
+            }
         }
-        activeChannel = null;
+        periodChannels.clear();
     }
 
-    function renderAuthModalState() {
+    function ensurePeriodChannelSubscribed(periodoId) {
+        if (!supaClient || !periodoId || periodChannels.has(periodoId)) return;
+        const ch = supaClient
+            .channel(`periodo:${periodoId}`, {
+                config: { broadcast: { self: false } }
+            })
+            .on('broadcast', { event: 'period_update' }, (msg) => {
+                const body = msg?.payload;
+                if (!body || body.sessionId === CLIENT_SESSION_ID) return;
+                pullSinglePeriodFromDb(periodoId, body.author || 'Amigo(a)');
+            })
+            .subscribe();
+        periodChannels.set(periodoId, ch);
+    }
+
+    function syncPeriodChannels() {
+        if (!supaClient) return;
+        for (const [pid, ch] of periodChannels.entries()) {
+            if (!periodosCache.has(pid)) {
+                supaClient.removeChannel(ch).catch(() => {});
+                periodChannels.delete(pid);
+            }
+        }
+        for (const pid of periodosCache.keys()) {
+            ensurePeriodChannelSubscribed(pid);
+        }
+    }
+
+    // ======================================================================
+    // RENDERIZAÇÃO DE CONFIGURAÇÕES (CONTA, CHAVE PIX E GRUPOS)
+    // ======================================================================
+
+    function renderSettingsUi() {
         const loggedOutBox = document.getElementById('authLoggedOutBox');
         const loggedInBox = document.getElementById('authLoggedInBox');
+        const pixBox = document.getElementById('settingsPixBox');
         updatePendingInviteBanner();
 
         if (!currentUser) {
             setLandingGate(true);
             if (loggedOutBox) loggedOutBox.style.display = 'block';
             if (loggedInBox) loggedInBox.style.display = 'none';
+            if (pixBox) pixBox.style.display = 'none';
             setSyncUiStatus('local', 'Offline');
             return;
         }
@@ -207,6 +295,7 @@
         setLandingGate(false);
         if (loggedOutBox) loggedOutBox.style.display = 'none';
         if (loggedInBox) loggedInBox.style.display = 'flex';
+        if (pixBox) pixBox.style.display = 'block';
 
         const displayName = getUserDisplayName(currentUser);
         renderAvatarInto(document.getElementById('sidebarUserAvatar'), currentUser);
@@ -219,105 +308,300 @@
         const stEmail = document.getElementById('settingsUserEmail');
         if (stEmail) stEmail.textContent = currentUser.email || '';
 
-        const select = document.getElementById('activeRoomSelect');
-        select.innerHTML = '';
-        roomsCache.forEach(room => {
-            const opt = document.createElement('option');
-            opt.value = room.id;
-            const isOwner = room.owner_id === currentUser.id;
-            opt.textContent = `${room.name} ${isOwner ? '(Dono)' : '(Convidado)'}`;
-            if (activeRoom && activeRoom.id === room.id) opt.selected = true;
-            select.appendChild(opt);
-        });
-
-        const shareBox = document.getElementById('roomShareBox');
-        if (!activeRoom) {
-            shareBox.style.display = 'none';
-        } else {
-            shareBox.style.display = 'flex';
-            const isOwner = activeRoom.owner_id === currentUser.id;
-            document.getElementById('roomRoleBadge').textContent = isOwner ? 'DONO DA SALA' : 'CONVIDADO (EDITOR)';
-            document.getElementById('btnRotateInviteLink').style.display = isOwner ? 'inline-flex' : 'none';
-            document.getElementById('btnDeleteCurrentRoom').style.display = isOwner ? 'inline-flex' : 'none';
-            loadAndRenderRoomMembers(activeRoom.id, isOwner);
+        const myProfile = profilesMap.get(currentUser.id);
+        const pixInput = document.getElementById('settingsPixKeyInput');
+        if (pixInput && document.activeElement !== pixInput) {
+            pixInput.value = myProfile?.pix_key || '';
         }
+
+        renderGroupsBox();
     }
 
-    async function loadAndRenderRoomMembers(salaId, isCurrentUserOwner) {
-        const listEl = document.getElementById('roomMembersList');
-        if (!listEl || !supaClient) return;
-        listEl.innerHTML = '<span style="font-size:11px; color:var(--color-muted);">Carregando participantes...</span>';
+    function renderGroupsBox() {
+        const select = document.getElementById('activeGroupSelect');
+        const manageBox = document.getElementById('groupManageBox');
+        const badge = document.getElementById('groupRoleBadge');
+        if (!select || !manageBox || !badge) return;
 
-        const { data, error } = await supaClient
-            .from('cronograma_membros')
-            .select('user_id, user_email, user_name, role')
-            .eq('sala_id', salaId)
-            .order('joined_at', { ascending: true });
-
-        if (error || !data) {
-            listEl.innerHTML = '<span style="font-size:11px; color:var(--color-danger);">Erro ao carregar participantes.</span>';
+        select.innerHTML = '';
+        if (!groupsCache.length) {
+            activeGroupId = '';
+            const opt = document.createElement('option');
+            opt.value = '';
+            opt.textContent = 'Nenhum grupo';
+            select.appendChild(opt);
+            select.disabled = true;
+            manageBox.style.display = 'none';
+            badge.textContent = '0 GRUPOS';
             return;
         }
 
-        roomMembersCache = data.map(m => ({
-            userId: m.user_id,
-            name: m.user_name || m.user_email || 'Participante',
-            email: m.user_email || '',
-            role: m.role
-        }));
-        if (window.RezenhaFinanceiro && typeof window.RezenhaFinanceiro.onRoomMembersUpdated === 'function') {
-            window.RezenhaFinanceiro.onRoomMembersUpdated();
+        select.disabled = false;
+        if (!groupsCache.some(g => g.id === activeGroupId)) {
+            activeGroupId = groupsCache[0].id;
+            localStorage.setItem(ACTIVE_GROUP_KEY, activeGroupId);
         }
 
-        listEl.innerHTML = '';
-        data.forEach(member => {
-            const row = document.createElement('div');
-            row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:5px 8px; border:1px solid var(--color-border-subtle); background:var(--color-bg); font-size:12px;';
+        groupsCache.forEach(g => {
+            const opt = document.createElement('option');
+            opt.value = g.id;
+            const isOwner = currentUser && g.owner_id === currentUser.id;
+            opt.textContent = `${g.name} ${isOwner ? '(Dono)' : '(Membro)'}`;
+            if (g.id === activeGroupId) opt.selected = true;
+            select.appendChild(opt);
+        });
 
-            const isMe = currentUser && member.user_id === currentUser.id;
-            const roleLabel = member.role === 'owner' ? 'Dono' : 'Editor';
-            const nameLabel = member.user_name || member.user_email || 'Participante';
+        const currentGroup = groupsCache.find(g => g.id === activeGroupId);
+        if (!currentGroup) {
+            manageBox.style.display = 'none';
+            return;
+        }
+
+        manageBox.style.display = 'flex';
+        const isOwner = currentUser && currentGroup.owner_id === currentUser.id;
+        badge.textContent = isOwner ? 'DONO' : 'MEMBRO';
+        document.getElementById('btnRotateGroupInvite').style.display = isOwner ? 'inline-flex' : 'none';
+        document.getElementById('btnDeleteGroup').style.display = isOwner ? 'inline-flex' : 'none';
+        renderGroupMembersList(currentGroup, isOwner);
+    }
+
+    function renderGroupMembersList(group, isCurrentUserOwner) {
+        const listEl = document.getElementById('groupMembersList');
+        if (!listEl) return;
+        const members = groupMembersMap.get(group.id) || [];
+        listEl.innerHTML = '';
+
+        if (!members.length) {
+            listEl.innerHTML = '<span style="font-size:11px; color:var(--color-muted);">Nenhum membro encontrado.</span>';
+            return;
+        }
+
+        members.forEach(m => {
+            const prof = profilesMap.get(m.user_id);
+            const nameLabel = prof?.display_name || prof?.email || 'Membro';
+            const isMe = currentUser && m.user_id === currentUser.id;
+            const roleLabel = m.role === 'owner' ? 'Dono' : 'Membro';
+            const pixTag = prof?.pix_key ? ` &bull; Pix OK` : '';
 
             let actionHtml = '';
-            if (isCurrentUserOwner && member.role !== 'owner') {
-                actionHtml = `<button type="button" class="btn-dynamics btn-dynamics-sm" data-remove-uid="${escapeHtml(member.user_id)}" style="padding:2px 6px; font-size:10px;">Remover</button>`;
+            if (isCurrentUserOwner && m.role !== 'owner') {
+                actionHtml = `<button type="button" class="btn-dynamics btn-dynamics-sm" data-rem-grp-uid="${escapeHtml(m.user_id)}" style="padding:2px 6px; font-size:10px;">Remover</button>`;
             } else if (!isCurrentUserOwner && isMe) {
-                actionHtml = `<button type="button" class="btn-dynamics btn-dynamics-sm" data-leave-room="1" style="padding:2px 6px; font-size:10px;">Sair da Sala</button>`;
+                actionHtml = `<button type="button" class="btn-dynamics btn-dynamics-sm" data-leave-grp="1" style="padding:2px 6px; font-size:10px;">Sair</button>`;
             }
 
+            const row = document.createElement('div');
+            row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:5px 8px; border:1px solid var(--color-border-subtle); background:var(--color-bg); font-size:12px;';
             row.innerHTML = `
-                <span><strong>${escapeHtml(nameLabel)}</strong> ${member.user_email ? `<span style="color:var(--color-muted);">(${escapeHtml(member.user_email)})</span>` : ''} &bull; <small>${roleLabel}</small></span>
+                <span><strong>${escapeHtml(nameLabel)}</strong> ${prof?.email ? `<span style="color:var(--color-muted);">(${escapeHtml(prof.email)})</span>` : ''} &bull; <small>${roleLabel}${pixTag}</small></span>
                 ${actionHtml}
             `;
 
-            const remBtn = row.querySelector('[data-remove-uid]');
+            const remBtn = row.querySelector('[data-rem-grp-uid]');
             if (remBtn) {
                 remBtn.addEventListener('click', async () => {
                     await supaClient
-                        .from('cronograma_membros')
+                        .from('grupo_membros')
                         .delete()
-                        .eq('sala_id', salaId)
-                        .eq('user_id', remBtn.dataset.removeUid);
-                    hooks.notify('Participante removido da sala.');
-                    loadAndRenderRoomMembers(salaId, isCurrentUserOwner);
+                        .eq('grupo_id', group.id)
+                        .eq('user_id', remBtn.dataset.remGrpUid);
+                    hooks.notify('Membro removido do grupo.');
+                    await refreshUnifiedWorkspace();
                 });
             }
 
-            const leaveBtn = row.querySelector('[data-leave-room]');
+            const leaveBtn = row.querySelector('[data-leave-grp]');
             if (leaveBtn) {
                 leaveBtn.addEventListener('click', async () => {
                     await supaClient
-                        .from('cronograma_membros')
+                        .from('grupo_membros')
                         .delete()
-                        .eq('sala_id', salaId)
+                        .eq('grupo_id', group.id)
                         .eq('user_id', currentUser.id);
-                    hooks.notify('Você saiu da sala.');
-                    await refreshRoomsAndActivate();
+                    hooks.notify(`Você saiu de "${group.name}".`);
+                    await refreshUnifiedWorkspace();
                 });
             }
 
             listEl.appendChild(row);
         });
+    }
+
+    // ======================================================================
+    // CARREGAMENTO & RECONCILIAÇÃO DO WORKSPACE UNIFICADO
+    // ======================================================================
+
+    function mapPeriodoRowToResenha(p) {
+        return {
+            id: p.id,
+            ownerId: p.owner_id,
+            title: p.title,
+            startDateTime: p.start_datetime,
+            endDateTime: p.end_datetime,
+            location: p.location || '',
+            color: p.color || '#CE1522',
+            albumUrl: p.album_url || '',
+            description: p.description || '',
+            links: Array.isArray(p.links) ? p.links : [],
+            groupIds: periodoGroupsMap.get(p.id) || [],
+            inviteToken: p.invite_token || '',
+            visible: true,
+            updatedAt: p.updated_at ? new Date(p.updated_at).getTime() : Date.now()
+        };
+    }
+
+    function buildUnifiedStateFromCaches() {
+        const localCurrent = hooks.getState ? hooks.getState() : {};
+        const deletedIds = { ...(localCurrent.deletedIds || {}) };
+        const resenhas = [];
+        const ideasMap = new Map();
+        const expensesMap = new Map();
+        const periodParticipants = {};
+
+        // Preserva ideias locais avulsas (sem período vinculado) que ainda não foram deletadas
+        (localCurrent.ideas || []).forEach(idea => {
+            if (idea && !idea.resenhaId && !deletedIds[idea.id]) {
+                ideasMap.set(idea.id, idea);
+            }
+        });
+
+        for (const p of periodosCache.values()) {
+            const payload = p.payload && typeof p.payload === 'object' ? p.payload : {};
+
+            if (payload.deletedIds && typeof payload.deletedIds === 'object') {
+                for (const [k, ts] of Object.entries(payload.deletedIds)) {
+                    if (!deletedIds[k] || ts > deletedIds[k]) {
+                        deletedIds[k] = ts;
+                    }
+                }
+            }
+
+            resenhas.push(mapPeriodoRowToResenha(p));
+
+            if (Array.isArray(payload.ideas)) {
+                payload.ideas.forEach(idea => {
+                    if (!idea || !idea.id) return;
+                    if (deletedIds[idea.id] && (idea.updatedAt || 0) <= deletedIds[idea.id]) return;
+                    const existing = ideasMap.get(idea.id);
+                    if (!existing || (idea.updatedAt || 0) >= (existing.updatedAt || 0)) {
+                        ideasMap.set(idea.id, { ...idea, resenhaId: p.id });
+                    }
+                });
+            }
+
+            if (Array.isArray(payload.expenses)) {
+                payload.expenses.forEach(exp => {
+                    if (!exp || !exp.id) return;
+                    if (deletedIds[exp.id] && (exp.updatedAt || 0) <= deletedIds[exp.id]) return;
+                    const existing = expensesMap.get(exp.id);
+                    if (!existing || (exp.updatedAt || 0) >= (existing.updatedAt || 0)) {
+                        expensesMap.set(exp.id, { ...exp, resenhaId: p.id });
+                    }
+                });
+            }
+
+            if (payload.participants && Array.isArray(payload.participants.members) && payload.participants.members.length) {
+                periodParticipants[p.id] = payload.participants;
+            }
+        }
+
+        return {
+            deletedIds,
+            resenhas,
+            ideas: Array.from(ideasMap.values()),
+            expenses: Array.from(expensesMap.values()),
+            periodParticipants
+        };
+    }
+
+    async function refreshUnifiedWorkspace() {
+        if (!supaClient || !currentUser) return;
+
+        const [
+            profRes,
+            grpRes,
+            grpMemRes,
+            perRes,
+            perGrpRes,
+            perGuestRes
+        ] = await Promise.all([
+            supaClient.from('perfis').select('user_id, display_name, email, avatar_url, pix_key'),
+            supaClient.from('grupos').select('id, name, owner_id, invite_token, created_at').order('created_at', { ascending: true }),
+            supaClient.from('grupo_membros').select('grupo_id, user_id, role, joined_at').order('joined_at', { ascending: true }),
+            supaClient.from('periodos').select('id, owner_id, title, start_datetime, end_datetime, location, color, album_url, description, links, invite_token, payload, updated_by, updated_at, created_at').order('start_datetime', { ascending: true }),
+            supaClient.from('periodo_grupos').select('periodo_id, grupo_id'),
+            supaClient.from('periodo_convidados').select('periodo_id, user_id, role, joined_at').order('joined_at', { ascending: true })
+        ]);
+
+        if (perRes.error) {
+            console.error('Erro ao carregar períodos:', perRes.error);
+            setSyncUiStatus('error', 'Erro Sinc.');
+            return;
+        }
+
+        profilesMap = new Map();
+        (profRes.data || []).forEach(p => profilesMap.set(p.user_id, p));
+
+        groupsCache = grpRes.data || [];
+
+        groupMembersMap = new Map();
+        (grpMemRes.data || []).forEach(m => {
+            if (!groupMembersMap.has(m.grupo_id)) groupMembersMap.set(m.grupo_id, []);
+            groupMembersMap.get(m.grupo_id).push(m);
+        });
+
+        periodoGroupsMap = new Map();
+        (perGrpRes.data || []).forEach(pg => {
+            if (!periodoGroupsMap.has(pg.periodo_id)) periodoGroupsMap.set(pg.periodo_id, []);
+            periodoGroupsMap.get(pg.periodo_id).push(pg.grupo_id);
+        });
+
+        periodoGuestsMap = new Map();
+        (perGuestRes.data || []).forEach(pc => {
+            if (!periodoGuestsMap.has(pc.periodo_id)) periodoGuestsMap.set(pc.periodo_id, []);
+            periodoGuestsMap.get(pc.periodo_id).push(pc);
+        });
+
+        periodosCache = new Map();
+        (perRes.data || []).forEach(p => periodosCache.set(p.id, p));
+
+        const unifiedState = buildUnifiedStateFromCaches();
+        hooks.applyRemoteState(unifiedState, null, true);
+        syncPeriodChannels();
+
+        setSyncUiStatus('online', 'Online');
+        renderSettingsUi();
+        if (window.RezenhaFinanceiro && typeof window.RezenhaFinanceiro.onRoomMembersUpdated === 'function') {
+            window.RezenhaFinanceiro.onRoomMembersUpdated();
+        }
+    }
+
+    async function pullSinglePeriodFromDb(periodoId, authorName) {
+        if (!supaClient || !currentUser || !periodoId) return;
+        const { data: p, error } = await supaClient
+            .from('periodos')
+            .select('id, owner_id, title, start_datetime, end_datetime, location, color, album_url, description, links, invite_token, payload, updated_by, updated_at, created_at')
+            .eq('id', periodoId)
+            .maybeSingle();
+
+        if (error || !p) return;
+        if (p.updated_by && p.updated_by.startsWith(CLIENT_SESSION_ID + ':')) return;
+
+        periodosCache.set(p.id, p);
+        const payload = p.payload && typeof p.payload === 'object' ? p.payload : {};
+        const partial = {
+            deletedIds: payload.deletedIds || {},
+            resenhas: [mapPeriodoRowToResenha(p)],
+            ideas: Array.isArray(payload.ideas) ? payload.ideas : [],
+            expenses: Array.isArray(payload.expenses) ? payload.expenses : [],
+            periodParticipants: payload.participants && Array.isArray(payload.participants.members)
+                ? { [p.id]: payload.participants }
+                : {}
+        };
+        hooks.applyRemoteState(partial, authorName || null, false);
+        if (window.RezenhaFinanceiro && typeof window.RezenhaFinanceiro.onRoomMembersUpdated === 'function') {
+            window.RezenhaFinanceiro.onRoomMembersUpdated();
+        }
     }
 
     async function handleAuthenticatedSession(user) {
@@ -330,197 +614,363 @@
         setSyncUiStatus('syncing', 'Sincronizando...');
 
         try {
-            // 1. Se havia um link de convite pendente (?convite=...), resgata agora!
-            const pendingToken = localStorage.getItem(PENDING_INVITE_KEY);
-            let invitedSalaId = null;
-            if (pendingToken) {
-                localStorage.removeItem(PENDING_INVITE_KEY);
-                const { data: joinedId, error: joinErr } = await supaClient.rpc('entrar_na_sala_por_convite', {
-                    p_token: pendingToken
+            // 1. Atualiza perfil sem sobrescrever pix_key existente
+            await supaClient.from('perfis').upsert({
+                user_id: user.id,
+                display_name: getUserDisplayName(user).slice(0, 120),
+                email: (user.email || '').slice(0, 160),
+                avatar_url: getUserAvatarUrl(user).slice(0, 500),
+                updated_at: new Date().toISOString()
+            }, { onConflict: 'user_id' });
+
+            // 2. Resgata convites pendentes na ordem (grupo -> período -> sala legada)
+            const grpToken = localStorage.getItem(PENDING_GROUP_INVITE_KEY);
+            if (grpToken) {
+                localStorage.removeItem(PENDING_GROUP_INVITE_KEY);
+                const { data: joinedGrpId, error: grpErr } = await supaClient.rpc('entrar_no_grupo_por_convite', {
+                    p_token: grpToken
                 });
-                if (joinErr) {
-                    hooks.notify('Convite inválido ou expirado: ' + joinErr.message);
-                } else if (joinedId) {
-                    invitedSalaId = joinedId;
-                    localStorage.setItem(ACTIVE_ROOM_KEY, joinedId);
-                    hooks.notify('Convite aceito! Você entrou na sala compartilhada.');
+                if (grpErr) {
+                    hooks.notify('Convite de grupo inválido ou expirado: ' + grpErr.message);
+                } else if (joinedGrpId) {
+                    activeGroupId = joinedGrpId;
+                    localStorage.setItem(ACTIVE_GROUP_KEY, joinedGrpId);
+                    hooks.notify('Você entrou no grupo!');
                 }
             }
 
-            await refreshRoomsAndActivate(invitedSalaId);
+            const perToken = localStorage.getItem(PENDING_PERIOD_INVITE_KEY);
+            if (perToken) {
+                localStorage.removeItem(PENDING_PERIOD_INVITE_KEY);
+                const { data: joinedPerId, error: perErr } = await supaClient.rpc('entrar_no_periodo_por_convite', {
+                    p_token: perToken
+                });
+                if (perErr) {
+                    hooks.notify('Convite de período inválido ou expirado: ' + perErr.message);
+                } else if (joinedPerId) {
+                    hooks.notify('Convite aceito! Período adicionado à sua agenda.');
+                }
+            }
+
+            const legacyToken = localStorage.getItem(PENDING_INVITE_KEY);
+            if (legacyToken) {
+                localStorage.removeItem(PENDING_INVITE_KEY);
+                await supaClient.rpc('entrar_na_sala_por_convite', { p_token: legacyToken });
+            }
+
+            await refreshUnifiedWorkspace();
         } finally {
             isBootstrappingAuth = false;
         }
     }
 
-    async function refreshRoomsAndActivate(preferredRoomId = null) {
-        if (!supaClient || !currentUser) return;
+    // ======================================================================
+    // PERSISTÊNCIA DO ESTADO EM `public.periodos`
+    // ======================================================================
 
-        const { data: rooms, error } = await supaClient
-            .from('cronograma_salas')
-            .select('id, name, owner_id, invite_token, payload, updated_by, updated_at')
-            .order('created_at', { ascending: true });
-
-        if (error) {
-            console.error('Erro ao listar salas:', error);
-            setSyncUiStatus('error', 'Erro Salas');
-            return;
-        }
-
-        roomsCache = rooms || [];
-
-        // Se o usuário ainda não tem nenhuma sala, cria a primeira automaticamente com o estado local atual
-        if (roomsCache.length === 0) {
-            const initialPayload = hooks.getState();
-            const { data: created, error: createErr } = await supaClient
-                .from('cronograma_salas')
-                .insert({
-                    name: 'Meu Cronograma Principal',
-                    owner_id: currentUser.id,
-                    payload: initialPayload,
-                    updated_by: `${CLIENT_SESSION_ID}:${getUserDisplayName(currentUser)}`
-                })
-                .select('id, name, owner_id, invite_token, payload, updated_by, updated_at')
-                .single();
-
-            if (!createErr && created) {
-                roomsCache = [created];
-            }
-        }
-
-        const savedId = preferredRoomId || localStorage.getItem(ACTIVE_ROOM_KEY);
-        const target = roomsCache.find(r => r.id === savedId) || roomsCache[0] || null;
-
-        if (target) {
-            await activateRoom(target, true);
-        } else {
-            activeRoom = null;
-            setSyncUiStatus('online', getUserDisplayName(currentUser));
-        }
-
-        renderAuthModalState();
-    }
-
-    async function activateRoom(roomRecord, replaceCleanState) {
-        await leaveRealtimeChannel();
-        activeRoom = roomRecord;
-        localStorage.setItem(ACTIVE_ROOM_KEY, roomRecord.id);
-
-        if (roomRecord.payload && Object.keys(roomRecord.payload).length > 0) {
-            hooks.applyRemoteState(roomRecord.payload, null, replaceCleanState);
-        }
-
-        activeChannel = supaClient
-            .channel(`sala:${roomRecord.id}`, {
-                config: { broadcast: { self: false } }
-            })
-            .on('broadcast', { event: 'state_update' }, (msg) => {
-                const body = msg?.payload;
-                if (!body || body.sessionId === CLIENT_SESSION_ID || !body.state) return;
-                hooks.applyRemoteState(body.state, body.author || 'Amigo(a)', false);
-            })
-            .on('broadcast', { event: 'db_saved' }, (msg) => {
-                const body = msg?.payload;
-                if (!body || body.sessionId === CLIENT_SESSION_ID) return;
-                pullActiveRoomFromDb(false);
-            })
-            .subscribe((status) => {
-                if (status === 'SUBSCRIBED') {
-                    setSyncUiStatus('online', `Online • ${roomRecord.name}`);
-                } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-                    setSyncUiStatus('error', 'Reconectando');
-                }
-            });
-
-        setSyncUiStatus('online', `Online • ${roomRecord.name}`);
-        renderAuthModalState();
-    }
-
-    async function pullActiveRoomFromDb(showAuthorToast = false) {
-        if (!supaClient || !activeRoom) return;
-        const { data, error } = await supaClient
-            .from('cronograma_salas')
-            .select('id, name, owner_id, invite_token, payload, updated_by, updated_at')
-            .eq('id', activeRoom.id)
-            .maybeSingle();
-
-        if (error || !data) return;
-        activeRoom = data;
-        const idx = roomsCache.findIndex(r => r.id === data.id);
-        if (idx >= 0) roomsCache[idx] = data;
-
-        if (!data.payload) return;
-        if (data.updated_by && data.updated_by.startsWith(CLIENT_SESSION_ID + ':')) return;
-
-        const remoteAuthor = showAuthorToast && data.updated_by
-            ? data.updated_by.split(':').slice(1).join(':')
-            : null;
-        hooks.applyRemoteState(data.payload, remoteAuthor, false);
-    }
-
-    async function saveActiveRoomToDb(stateObj) {
-        if (!supaClient || !currentUser || !activeRoom) return;
+    async function syncStateToPeriodos(stateObj) {
+        if (!supaClient || !currentUser || !stateObj) return;
         const author = getUserDisplayName(currentUser);
         const tag = `${CLIENT_SESSION_ID}:${author}`;
+        const nowIso = new Date().toISOString();
+        const resenhas = Array.isArray(stateObj.resenhas) ? stateObj.resenhas : [];
+        const resIds = new Set(resenhas.map(r => r.id));
 
-        const { error } = await supaClient
-            .from('cronograma_salas')
-            .update({
-                payload: stateObj,
-                updated_by: tag
-            })
-            .eq('id', activeRoom.id);
+        let hadError = false;
 
-        if (error) {
-            console.warn('Erro ao salvar sala:', error);
-            setSyncUiStatus('error', 'Erro ao Salvar');
-            hooks.notify('Não foi possível sincronizar: ' + (error.message || 'erro de rede'));
-        } else {
-            activeRoom.payload = stateObj;
-            setSyncUiStatus('online', `Online • ${activeRoom.name}`);
-            if (activeChannel) {
-                activeChannel.send({
-                    type: 'broadcast',
-                    event: 'db_saved',
-                    payload: { sessionId: CLIENT_SESSION_ID }
-                }).catch(() => {});
+        for (const r of resenhas) {
+            if (!r || !r.id) continue;
+            const periodPayload = {
+                ideas: (stateObj.ideas || []).filter(i => i.resenhaId === r.id),
+                expenses: (stateObj.expenses || []).filter(e => e.resenhaId === r.id),
+                participants: (stateObj.periodParticipants && stateObj.periodParticipants[r.id]) || {},
+                deletedIds: stateObj.deletedIds || {}
+            };
+
+            const rowFields = {
+                title: (r.title || 'Período').trim().slice(0, 120) || 'Período',
+                start_datetime: r.startDateTime || '',
+                end_datetime: r.endDateTime || '',
+                location: (r.location || '').slice(0, 160),
+                color: (r.color || '#CE1522').slice(0, 24),
+                album_url: (r.albumUrl || '').slice(0, 500),
+                description: (r.description || '').slice(0, 4000),
+                links: Array.isArray(r.links) ? r.links : [],
+                payload: periodPayload,
+                updated_by: tag,
+                updated_at: nowIso
+            };
+
+            if (!periodosCache.has(r.id)) {
+                const { data: inserted, error } = await supaClient
+                    .from('periodos')
+                    .insert({
+                        id: r.id,
+                        owner_id: currentUser.id,
+                        ...rowFields
+                    })
+                    .select('id, owner_id, title, start_datetime, end_datetime, location, color, album_url, description, links, invite_token, payload, updated_by, updated_at, created_at')
+                    .single();
+
+                if (error) {
+                    hadError = true;
+                    console.warn('Erro ao criar período:', error);
+                } else if (inserted) {
+                    periodosCache.set(inserted.id, inserted);
+                    if (Array.isArray(r.groupIds) && r.groupIds.length) {
+                        await savePeriodGroups(inserted.id, r.groupIds, true);
+                    }
+                    ensurePeriodChannelSubscribed(inserted.id);
+                }
+            } else {
+                const { error } = await supaClient
+                    .from('periodos')
+                    .update(rowFields)
+                    .eq('id', r.id);
+
+                if (error) {
+                    hadError = true;
+                    console.warn('Erro ao atualizar período:', error);
+                } else {
+                    const cached = periodosCache.get(r.id);
+                    periodosCache.set(r.id, { ...cached, ...rowFields });
+                    const ch = periodChannels.get(r.id);
+                    if (ch) {
+                        ch.send({
+                            type: 'broadcast',
+                            event: 'period_update',
+                            payload: { sessionId: CLIENT_SESSION_ID, author }
+                        }).catch(() => {});
+                    }
+                }
             }
+        }
+
+        // Exclusões de períodos (apenas o dono pode excluir)
+        for (const [pid, pRow] of Array.from(periodosCache.entries())) {
+            if (!resIds.has(pid) && stateObj.deletedIds && stateObj.deletedIds[pid]) {
+                if (pRow.owner_id === currentUser.id) {
+                    const { error } = await supaClient.from('periodos').delete().eq('id', pid);
+                    if (!error) {
+                        periodosCache.delete(pid);
+                        periodoGroupsMap.delete(pid);
+                        periodoGuestsMap.delete(pid);
+                    }
+                }
+            }
+        }
+
+        syncPeriodChannels();
+        if (hadError) {
+            setSyncUiStatus('error', 'Erro ao Salvar');
+        } else {
+            setSyncUiStatus('online', 'Online');
         }
     }
 
     function pushState(stateObj) {
-        if (!supaClient || !currentUser || !activeRoom) return;
+        if (!supaClient || !currentUser) return;
         setSyncUiStatus('syncing', 'Salvando...');
-
-        if (activeChannel) {
-            activeChannel.send({
-                type: 'broadcast',
-                event: 'state_update',
-                payload: {
-                    sessionId: CLIENT_SESSION_ID,
-                    author: getUserDisplayName(currentUser),
-                    state: stateObj
-                }
-            }).catch(() => {});
-        }
-
         if (pushTimer) clearTimeout(pushTimer);
         pushTimer = setTimeout(() => {
-            saveActiveRoomToDb(stateObj);
+            syncQueuePromise = syncQueuePromise
+                .then(() => syncStateToPeriodos(stateObj))
+                .catch(err => console.warn('Erro na fila de sincronização:', err));
         }, 320);
     }
+
+    // ======================================================================
+    // APIS PARA APP.JS E FINANCEIRO.JS
+    // ======================================================================
 
     async function saveUserAccent(hex) {
         if (!supaClient || !currentUser || !hex) return;
         try {
-            await supaClient.auth.updateUser({
-                data: { accent_color: hex }
-            });
+            await supaClient.auth.updateUser({ data: { accent_color: hex } });
         } catch (_) {}
     }
 
-    function bindModalEvents() {
-        // Login com Google via Supabase OAuth (Configurações e Página Inicial Split-Screen)
+    async function saveMyPixKey(rawKey) {
+        if (!supaClient || !currentUser) return false;
+        const pixKey = String(rawKey || '').trim().slice(0, 140);
+        const { error } = await supaClient
+            .from('perfis')
+            .upsert({
+                user_id: currentUser.id,
+                display_name: getUserDisplayName(currentUser).slice(0, 120),
+                email: (currentUser.email || '').slice(0, 160),
+                avatar_url: getUserAvatarUrl(currentUser).slice(0, 500),
+                pix_key: pixKey,
+                updated_at: new Date().toISOString()
+            }, { onConflict: 'user_id' });
+
+        if (error) {
+            hooks.notify('Erro ao salvar Chave Pix: ' + error.message);
+            return false;
+        }
+
+        const existing = profilesMap.get(currentUser.id) || { user_id: currentUser.id };
+        profilesMap.set(currentUser.id, { ...existing, pix_key: pixKey });
+        hooks.notify(pixKey ? 'Chave Pix salva!' : 'Chave Pix removida.');
+        if (window.RezenhaFinanceiro && typeof window.RezenhaFinanceiro.onRoomMembersUpdated === 'function') {
+            window.RezenhaFinanceiro.onRoomMembersUpdated();
+        }
+        return true;
+    }
+
+    async function savePeriodGroups(periodId, desiredGroupIds, silent = false) {
+        if (!supaClient || !currentUser || !periodId) return false;
+        const pRow = periodosCache.get(periodId);
+        if (!pRow || pRow.owner_id !== currentUser.id) return false;
+
+        const currentIds = new Set(periodoGroupsMap.get(periodId) || []);
+        const nextIds = new Set(desiredGroupIds || []);
+
+        const toAdd = [...nextIds].filter(id => !currentIds.has(id));
+        const toRemove = [...currentIds].filter(id => !nextIds.has(id));
+
+        if (!toAdd.length && !toRemove.length) return true;
+
+        if (toAdd.length) {
+            const { error } = await supaClient
+                .from('periodo_grupos')
+                .insert(toAdd.map(grupo_id => ({ periodo_id: periodId, grupo_id })));
+            if (error) {
+                if (!silent) hooks.notify('Erro ao vincular grupo: ' + error.message);
+                return false;
+            }
+        }
+
+        if (toRemove.length) {
+            const { error } = await supaClient
+                .from('periodo_grupos')
+                .delete()
+                .eq('periodo_id', periodId)
+                .in('grupo_id', toRemove);
+            if (error) {
+                if (!silent) hooks.notify('Erro ao desvincular grupo: ' + error.message);
+                return false;
+            }
+        }
+
+        periodoGroupsMap.set(periodId, [...nextIds]);
+        if (window.RezenhaFinanceiro && typeof window.RezenhaFinanceiro.onRoomMembersUpdated === 'function') {
+            window.RezenhaFinanceiro.onRoomMembersUpdated();
+        }
+        return true;
+    }
+
+    function copyPeriodInviteLink(periodId) {
+        const pRow = periodosCache.get(periodId);
+        if (!pRow || !pRow.invite_token) {
+            hooks.notify('Salve o período antes de gerar o link de convite.');
+            return;
+        }
+        const url = `${window.location.origin}${window.location.pathname}?periodo=${encodeURIComponent(pRow.invite_token)}`;
+        copyTextSafe(url);
+        hooks.notify('Link de convite do período copiado!');
+    }
+
+    async function rotatePeriodInviteLink(periodId) {
+        if (!supaClient || !currentUser || !periodId) return false;
+        const pRow = periodosCache.get(periodId);
+        if (!pRow || pRow.owner_id !== currentUser.id) return false;
+
+        const newToken = randomHexToken(16);
+        const { data, error } = await supaClient
+            .from('periodos')
+            .update({ invite_token: newToken })
+            .eq('id', periodId)
+            .select('invite_token')
+            .single();
+
+        if (error) {
+            hooks.notify('Erro ao gerar novo link: ' + error.message);
+            return false;
+        }
+        pRow.invite_token = data.invite_token;
+        copyPeriodInviteLink(periodId);
+        hooks.notify('Novo link do período gerado e copiado!');
+        return true;
+    }
+
+    async function removePeriodGuest(periodId, guestUserId) {
+        if (!supaClient || !currentUser || !periodId || !guestUserId) return false;
+        const { error } = await supaClient
+            .from('periodo_convidados')
+            .delete()
+            .eq('periodo_id', periodId)
+            .eq('user_id', guestUserId);
+
+        if (error) {
+            hooks.notify('Erro ao remover convidado: ' + error.message);
+            return false;
+        }
+        const prev = periodoGuestsMap.get(periodId) || [];
+        periodoGuestsMap.set(periodId, prev.filter(g => g.user_id !== guestUserId));
+        hooks.notify('Convidado removido do período.');
+        if (window.RezenhaFinanceiro && typeof window.RezenhaFinanceiro.onRoomMembersUpdated === 'function') {
+            window.RezenhaFinanceiro.onRoomMembersUpdated();
+        }
+        return true;
+    }
+
+    function getPeriodMembers(periodId) {
+        const pRow = periodosCache.get(periodId);
+        if (!pRow) {
+            return currentUser
+                ? [{
+                    userId: currentUser.id,
+                    name: getUserDisplayName(currentUser),
+                    email: currentUser.email || '',
+                    pixKey: profilesMap.get(currentUser.id)?.pix_key || ''
+                }]
+                : [];
+        }
+
+        const uidSet = new Set();
+        if (pRow.owner_id) uidSet.add(pRow.owner_id);
+
+        (periodoGroupsMap.get(periodId) || []).forEach(gid => {
+            (groupMembersMap.get(gid) || []).forEach(m => uidSet.add(m.user_id));
+        });
+
+        (periodoGuestsMap.get(periodId) || []).forEach(g => uidSet.add(g.user_id));
+
+        return Array.from(uidSet).map(uid => {
+            const prof = profilesMap.get(uid);
+            return {
+                userId: uid,
+                name: prof?.display_name || prof?.email || 'Participante',
+                email: prof?.email || '',
+                pixKey: prof?.pix_key || ''
+            };
+        });
+    }
+
+    function getPeriodGuests(periodId) {
+        return (periodoGuestsMap.get(periodId) || []).map(g => {
+            const prof = profilesMap.get(g.user_id);
+            return {
+                userId: g.user_id,
+                role: g.role,
+                name: prof?.display_name || prof?.email || 'Convidado',
+                email: prof?.email || ''
+            };
+        });
+    }
+
+    function isPeriodOwner(periodId) {
+        if (!currentUser || !periodId) return true;
+        const pRow = periodosCache.get(periodId);
+        return !pRow || pRow.owner_id === currentUser.id;
+    }
+
+    // ======================================================================
+    // EVENTOS DE CONFIGURAÇÕES & AUTH
+    // ======================================================================
+
+    function bindEvents() {
         const triggerGoogleLogin = async () => {
             showLandingError('');
             if (!supaClient) {
@@ -555,121 +1005,103 @@
             });
         });
 
-        // Logout
         document.getElementById('btnGoogleLogout').addEventListener('click', async () => {
             if (!supaClient) return;
-            await leaveRealtimeChannel();
+            await leaveAllPeriodChannels();
             await supaClient.auth.signOut();
             currentUser = null;
-            roomsCache = [];
-            activeRoom = null;
-            renderAuthModalState();
+            profilesMap.clear();
+            groupsCache = [];
+            groupMembersMap.clear();
+            periodosCache.clear();
+            periodoGroupsMap.clear();
+            periodoGuestsMap.clear();
+            renderSettingsUi();
             hooks.notify('Você saiu da sua conta Google.');
         });
 
-        // Trocar de Sala Ativa
-        document.getElementById('activeRoomSelect').addEventListener('change', async (e) => {
-            const nextId = e.target.value;
-            const found = roomsCache.find(r => r.id === nextId);
-            if (!found) return;
-            // Busca versão mais recente do banco ao trocar de sala
-            const { data } = await supaClient
-                .from('cronograma_salas')
-                .select('id, name, owner_id, invite_token, payload, updated_by, updated_at')
-                .eq('id', nextId)
-                .single();
-            await activateRoom(data || found, true);
-            hooks.notify(`Sala alterada para "${(data || found).name}".`);
+        document.getElementById('btnSavePixKey').addEventListener('click', () => {
+            saveMyPixKey(document.getElementById('settingsPixKeyInput').value);
         });
 
-        // Criar Nova Sala Isolada (começa limpa ou com estrutura inicial vazia para o novo grupo!)
-        document.getElementById('btnCreateRoom').addEventListener('click', async () => {
+        document.getElementById('activeGroupSelect').addEventListener('change', (e) => {
+            activeGroupId = e.target.value;
+            localStorage.setItem(ACTIVE_GROUP_KEY, activeGroupId);
+            renderGroupsBox();
+        });
+
+        document.getElementById('btnCreateGroup').addEventListener('click', async () => {
             if (!supaClient || !currentUser) return;
-            const inp = document.getElementById('newRoomNameInput');
+            const inp = document.getElementById('newGroupNameInput');
             const name = inp.value.trim();
             if (!name) {
-                hooks.notify('Digite um nome para a nova sala.');
+                hooks.notify('Digite um nome para o grupo.');
                 return;
             }
-            const cleanBlankPayload = {
-                accentColor: hooks.getState()?.accentColor || '#CE1522',
-                deletedIds: {},
-                resenhas: [],
-                ideas: []
-            };
             const { data: created, error } = await supaClient
-                .from('cronograma_salas')
-                .insert({
-                    name,
-                    owner_id: currentUser.id,
-                    payload: cleanBlankPayload,
-                    updated_by: `${CLIENT_SESSION_ID}:${getUserDisplayName(currentUser)}`
-                })
-                .select('id, name, owner_id, invite_token, payload, updated_by, updated_at')
+                .from('grupos')
+                .insert({ name, owner_id: currentUser.id })
+                .select('id, name, owner_id, invite_token, created_at')
                 .single();
 
             if (error) {
-                hooks.notify('Erro ao criar sala: ' + error.message);
+                hooks.notify('Erro ao criar grupo: ' + error.message);
                 return;
             }
             inp.value = '';
-            roomsCache.push(created);
-            await activateRoom(created, true);
-            hooks.notify(`Nova sala "${created.name}" criada! Copie o link de convite para chamar amigos.`);
+            activeGroupId = created.id;
+            localStorage.setItem(ACTIVE_GROUP_KEY, created.id);
+            hooks.notify(`Grupo "${created.name}" criado!`);
+            await refreshUnifiedWorkspace();
         });
 
-        // Copiar Link de Convite da Sala
-        document.getElementById('btnCopyInviteLink').addEventListener('click', () => {
-            if (!activeRoom || !activeRoom.invite_token) return;
-            const inviteUrl = `${window.location.origin}${window.location.pathname}?convite=${encodeURIComponent(activeRoom.invite_token)}`;
-            navigator.clipboard?.writeText(inviteUrl);
-            hooks.notify('Link de convite copiado! Envie para seus amigos entrarem com o Google.');
+        document.getElementById('btnCopyGroupInvite').addEventListener('click', () => {
+            const grp = groupsCache.find(g => g.id === activeGroupId);
+            if (!grp || !grp.invite_token) return;
+            const url = `${window.location.origin}${window.location.pathname}?grupo=${encodeURIComponent(grp.invite_token)}`;
+            copyTextSafe(url);
+            hooks.notify(`Link de convite de "${grp.name}" copiado!`);
         });
 
-        // Invalidar e Regenerar Link de Convite (apenas Dono)
-        document.getElementById('btnRotateInviteLink').addEventListener('click', async () => {
-            if (!supaClient || !activeRoom || !currentUser) return;
+        document.getElementById('btnRotateGroupInvite').addEventListener('click', async () => {
+            const grp = groupsCache.find(g => g.id === activeGroupId);
+            if (!supaClient || !grp || !currentUser) return;
             const newToken = randomHexToken(16);
             const { data, error } = await supaClient
-                .from('cronograma_salas')
+                .from('grupos')
                 .update({ invite_token: newToken })
-                .eq('id', activeRoom.id)
+                .eq('id', grp.id)
                 .select('invite_token')
                 .single();
 
             if (error) {
-                hooks.notify('Erro ao regenerar link: ' + error.message);
+                hooks.notify('Erro ao gerar novo link: ' + error.message);
                 return;
             }
-            activeRoom.invite_token = data.invite_token;
-            hooks.notify('Link antigo invalidado! Um novo link de convite foi gerado.');
+            grp.invite_token = data.invite_token;
+            hooks.notify('Link antigo do grupo invalidado! Novo link pronto.');
         });
 
-        // Excluir Sala Atual (apenas Dono)
-        document.getElementById('btnDeleteCurrentRoom').addEventListener('click', async () => {
-            if (!supaClient || !activeRoom || !currentUser) return;
-            if (roomsCache.length <= 1) {
-                hooks.notify('Mantenha pelo menos uma sala na sua conta (crie outra antes de excluir esta).');
-                return;
-            }
-            const deletedName = activeRoom.name;
+        document.getElementById('btnDeleteGroup').addEventListener('click', async () => {
+            const grp = groupsCache.find(g => g.id === activeGroupId);
+            if (!supaClient || !grp || !currentUser) return;
+            const deletedName = grp.name;
             const { error } = await supaClient
-                .from('cronograma_salas')
+                .from('grupos')
                 .delete()
-                .eq('id', activeRoom.id);
+                .eq('id', grp.id);
 
             if (error) {
-                hooks.notify('Erro ao excluir sala: ' + error.message);
+                hooks.notify('Erro ao excluir grupo: ' + error.message);
                 return;
             }
-            hooks.notify(`Sala "${deletedName}" excluída.`);
-            await refreshRoomsAndActivate();
+            hooks.notify(`Grupo "${deletedName}" excluído.`);
+            await refreshUnifiedWorkspace();
         });
 
-        // Ao voltar para a aba no celular/PC, sincroniza versão mais recente
         document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible' && supaClient && currentUser && activeRoom) {
-                pullActiveRoomFromDb(true);
+            if (document.visibilityState === 'visible' && supaClient && currentUser) {
+                refreshUnifiedWorkspace();
             }
         });
     }
@@ -677,7 +1109,7 @@
     async function init(initHooks) {
         hooks = { ...hooks, ...initHooks };
         captureInviteFromUrl();
-        bindModalEvents();
+        bindEvents();
         setSyncUiStatus('local', 'Entrar (Google)');
 
         const sdk = await waitForSupabaseSdk();
@@ -694,14 +1126,13 @@
             }
         });
 
-        // Se chegou por link de convite e ainda não está logado, abre o modal automaticamente
         const { data: sessionData } = await supaClient.auth.getSession();
         if (sessionData?.session?.user) {
             setLandingGate(false);
             await handleAuthenticatedSession(sessionData.session.user);
         } else {
             setLandingGate(true);
-            renderAuthModalState();
+            renderSettingsUi();
         }
 
         supaClient.auth.onAuthStateChange((event, session) => {
@@ -711,10 +1142,13 @@
                 }
             } else if (event === 'SIGNED_OUT') {
                 currentUser = null;
-                roomsCache = [];
-                roomMembersCache = [];
-                activeRoom = null;
-                renderAuthModalState();
+                profilesMap.clear();
+                groupsCache = [];
+                groupMembersMap.clear();
+                periodosCache.clear();
+                periodoGroupsMap.clear();
+                periodoGuestsMap.clear();
+                renderSettingsUi();
             }
         });
     }
@@ -723,7 +1157,28 @@
         init,
         pushState,
         saveUserAccent,
-        getCurrentUser: () => currentUser ? { id: currentUser.id, name: getUserDisplayName(currentUser), email: currentUser.email || '' } : null,
-        getRoomMembers: () => roomMembersCache.slice()
+        saveMyPixKey,
+        getCurrentUser: () => currentUser
+            ? {
+                id: currentUser.id,
+                name: getUserDisplayName(currentUser),
+                email: currentUser.email || '',
+                pixKey: profilesMap.get(currentUser.id)?.pix_key || ''
+            }
+            : null,
+        getProfile: (uid) => profilesMap.get(uid) || null,
+        getGroups: () => groupsCache.slice(),
+        getPeriodGroupIds: (periodId) => (periodoGroupsMap.get(periodId) || []).slice(),
+        getPeriodGuests,
+        getPeriodMembers,
+        getRoomMembers: () => [],
+        isPeriodOwner,
+        hasPersistedPeriod: (periodId) => periodosCache.has(periodId),
+        savePeriodGroups,
+        copyPeriodInviteLink,
+        rotatePeriodInviteLink,
+        removePeriodGuest,
+        refreshWorkspace: refreshUnifiedWorkspace,
+        getClient: () => supaClient
     };
 })();

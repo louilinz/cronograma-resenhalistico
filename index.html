@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Rezenha</title>
     <link rel="stylesheet" href="dynamics-ui.css">
-    <link rel="stylesheet" href="cronograma.css?v=20261211-fin3">
+    <link rel="stylesheet" href="cronograma.css?v=20261211-etapa3">
     <!-- Supabase JS SDK v2 para sincronização em tempo real (com fallback offline automático) -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
 </head>
@@ -187,6 +187,9 @@
                         <button type="button" class="btn-dynamics btn-dynamics-dark btn-dynamics-sm" id="btnNewIdeaSidebar">
                             + Atividade
                         </button>
+                        <select id="toolbarGroupFilter" class="subbar-select" title="Filtrar por grupo" style="display:none;">
+                            <option value="">Todos os grupos</option>
+                        </select>
                         <select id="toolbarPeriodSelect" class="subbar-select" title="Focar em um período" style="display:none;">
                             <option value="">Todos</option>
                         </select>
@@ -366,6 +369,14 @@
                                 Entrar com Google
                             </button>
                         </div>
+
+                        <div id="settingsPixBox" class="settings-pix-box" style="display:none;">
+                            <label for="settingsPixKeyInput" class="settings-pix-label">Chave Pix</label>
+                            <div class="settings-pix-row">
+                                <input type="text" id="settingsPixKeyInput" placeholder="CPF, e-mail, telefone ou chave aleatória" maxlength="140">
+                                <button type="button" class="btn-dynamics btn-dynamics-dark btn-dynamics-sm" id="btnSavePixKey">Salvar</button>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -390,42 +401,42 @@
                     </div>
                 </div>
 
-                <!-- 3. SALAS COMPARTILHADAS & CONVITES -->
+                <!-- 3. GRUPOS (TURMAS REUTILIZÁVEIS) -->
                 <div class="dashboard-box" style="margin-bottom:24px;">
                     <div class="dashboard-box-header">
-                        <span>Salas Compartilhadas</span>
-                        <span id="roomRoleBadge" style="font-size:10px; padding:2px 6px; border:1px solid #FFF;">DONO</span>
+                        <span>Grupos</span>
+                        <span id="groupRoleBadge" style="font-size:10px; padding:2px 6px; border:1px solid #FFF;">0 GRUPOS</span>
                     </div>
                     <div class="dashboard-box-body" style="display:flex; flex-direction:column; gap:16px;">
                         <div class="form-grid-2">
                             <div class="form-row" style="margin-bottom:0;">
-                                <label for="activeRoomSelect">Sala Ativa</label>
-                                <select id="activeRoomSelect"></select>
+                                <label for="activeGroupSelect">Grupo</label>
+                                <select id="activeGroupSelect"></select>
                             </div>
                             <div class="form-row" style="margin-bottom:0;">
-                                <label for="newRoomNameInput">Nova Sala</label>
+                                <label for="newGroupNameInput">Novo Grupo</label>
                                 <div style="display:flex; gap:8px;">
-                                    <input type="text" id="newRoomNameInput" placeholder="Nome da sala">
-                                    <button type="button" class="btn-dynamics btn-dynamics-dark" id="btnCreateRoom" style="white-space:nowrap;">Criar</button>
+                                    <input type="text" id="newGroupNameInput" placeholder="Ex: Fomos">
+                                    <button type="button" class="btn-dynamics btn-dynamics-dark" id="btnCreateGroup" style="white-space:nowrap;">Criar</button>
                                 </div>
                             </div>
                         </div>
 
-                        <div id="roomShareBox" style="display:flex; flex-direction:column; gap:12px; padding-top:12px; border-top:1px solid var(--color-hover);">
+                        <div id="groupManageBox" style="display:none; flex-direction:column; gap:12px; padding-top:12px; border-top:1px solid var(--color-hover);">
                             <div style="display:flex; flex-wrap:wrap; gap:8px;">
-                                <button type="button" class="btn-dynamics btn-dynamics-primary btn-dynamics-sm" id="btnCopyInviteLink">
-                                    Copiar Link de Convite
+                                <button type="button" class="btn-dynamics btn-dynamics-primary btn-dynamics-sm" id="btnCopyGroupInvite">
+                                    Copiar Link do Grupo
                                 </button>
-                                <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnRotateInviteLink">
-                                    Invalidar Link Atual
+                                <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnRotateGroupInvite">
+                                    Novo Link
                                 </button>
-                                <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnDeleteCurrentRoom" style="color:var(--color-danger); border-color:var(--color-danger);">
-                                    Excluir Sala
+                                <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnDeleteGroup" style="color:var(--color-danger); border-color:var(--color-danger);">
+                                    Excluir Grupo
                                 </button>
                             </div>
                             <div>
-                                <label style="font-size:11px; font-weight:700; text-transform:uppercase; display:block; margin-bottom:6px;">Participantes</label>
-                                <div id="roomMembersList" style="display:flex; flex-direction:column; gap:6px;"></div>
+                                <label style="font-size:11px; font-weight:700; text-transform:uppercase; display:block; margin-bottom:6px;">Membros</label>
+                                <div id="groupMembersList" style="display:flex; flex-direction:column; gap:6px;"></div>
                             </div>
                         </div>
                     </div>
@@ -519,6 +530,29 @@
                             <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnAddResenhaLink">+ Link</button>
                         </div>
                         <div class="dynamic-links-list" id="resenhaLinksList"></div>
+                    </div>
+
+                    <div class="dashboard-box resenha-share-box" id="resenhaShareSection">
+                        <div class="dashboard-box-header" style="padding:8px 12px;">
+                            <span>Grupos e Convite</span>
+                        </div>
+                        <div class="dashboard-box-body" style="padding:10px 12px; display:flex; flex-direction:column; gap:10px;">
+                            <div>
+                                <label style="font-size:11px; font-weight:700; text-transform:uppercase; display:block; margin-bottom:6px;">Grupos</label>
+                                <div class="resenha-groups-grid" id="resenhaGroupsList"></div>
+                            </div>
+                            <div id="resenhaDirectInviteBox" style="display:none; padding-top:10px; border-top:1px solid var(--color-hover);">
+                                <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                                    <button type="button" class="btn-dynamics btn-dynamics-primary btn-dynamics-sm" id="btnCopyPeriodInvite">
+                                        Copiar Link do Período
+                                    </button>
+                                    <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnRotatePeriodInvite" style="display:none;">
+                                        Novo Link
+                                    </button>
+                                </div>
+                                <div class="resenha-guests-list" id="resenhaGuestsList"></div>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -820,8 +854,8 @@
         </div>
     </div>
 
-    <script src="sync.js?v=20261211-fin3"></script>
-    <script src="app.js?v=20261211-fin3"></script>
-    <script src="financeiro.js?v=20261211-fin3"></script>
+    <script src="sync.js?v=20261211-etapa3"></script>
+    <script src="app.js?v=20261211-etapa3"></script>
+    <script src="financeiro.js?v=20261211-etapa3"></script>
 </body>
 </html>

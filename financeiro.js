@@ -86,29 +86,40 @@
         return st.periodParticipants[periodId];
     }
 
-    function buildRoomMemberSeeds() {
+    function buildRoomMemberSeeds(periodId) {
+        const periodMembers = syncApi() && typeof syncApi().getPeriodMembers === 'function'
+            ? syncApi().getPeriodMembers(periodId)
+            : [];
+        if (periodMembers.length) {
+            return periodMembers.map(m => ({
+                userId: m.userId,
+                name: m.name || m.email || 'Participante',
+                pixKey: m.pixKey || ''
+            }));
+        }
         const roomMembers = syncApi() && typeof syncApi().getRoomMembers === 'function'
             ? syncApi().getRoomMembers()
             : [];
         if (roomMembers.length) {
             return roomMembers.map(m => ({
                 userId: m.userId,
-                name: m.name || m.email || 'Participante'
+                name: m.name || m.email || 'Participante',
+                pixKey: m.pixKey || ''
             }));
         }
         const cur = syncApi() && typeof syncApi().getCurrentUser === 'function'
             ? syncApi().getCurrentUser()
             : null;
         if (cur) {
-            return [{ userId: cur.id, name: cur.name || cur.email || 'Eu' }];
+            return [{ userId: cur.id, name: cur.name || cur.email || 'Eu', pixKey: cur.pixKey || '' }];
         }
-        return [{ userId: null, name: 'Eu' }];
+        return [{ userId: null, name: 'Eu', pixKey: '' }];
     }
 
     function mergeRoomMembersIntoPeriod(periodId, touchTimestamp) {
         if (!periodId) return [];
         const entry = getPeriodParticipantsEntry(periodId);
-        const seeds = buildRoomMemberSeeds();
+        const seeds = buildRoomMemberSeeds(periodId);
         let changed = false;
 
         if (!entry.members.length) {
@@ -116,6 +127,7 @@
                 id: s.userId ? `part_u_${s.userId}` : (idx === 0 ? 'part_local_me' : app().uid('part')),
                 name: s.name,
                 userId: s.userId,
+                pixKey: s.pixKey || '',
                 active: true
             }));
             changed = true;
@@ -128,11 +140,16 @@
                         existing.name = s.name;
                         changed = true;
                     }
+                    if ((s.pixKey || '') !== (existing.pixKey || '')) {
+                        existing.pixKey = s.pixKey || '';
+                        changed = true;
+                    }
                 } else {
                     entry.members.push({
                         id: `part_u_${s.userId}`,
                         name: s.name,
                         userId: s.userId,
+                        pixKey: s.pixKey || '',
                         active: true
                     });
                     changed = true;

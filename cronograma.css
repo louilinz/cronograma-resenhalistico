@@ -2454,6 +2454,35 @@ body:not(.auth-gate-active) #authLandingScreen {
     font-weight: 700;
 }
 
+.fin-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.fin-inline-toggle {
+    border: 1px solid var(--color-border-subtle);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 2px 6px;
+    cursor: pointer;
+    line-height: 1.2;
+}
+
+.fin-inline-toggle:hover {
+    border-color: var(--color-border);
+}
+
+.fin-inline-toggle.active {
+    background: var(--color-text);
+    color: var(--color-bg);
+    border-color: var(--color-text);
+}
+
 /* ==========================================================================
    RESPONSIVENESS
    ========================================================================== */

@@ -10,6 +10,8 @@
     let selectedPeriodId = '';
     let activeTab = 'expenses'; // 'expenses' | 'balances'
     let modalSplitDraft = new Map(); // participantId -> { checked: boolean, exactCents: number }
+    let isMultiPayerMode = false;
+    let modalPayersDraft = new Map(); // participantId -> { checked: boolean, amountCents: number }
 
     function app() {
         return window.RezenhaApp;
@@ -155,6 +157,29 @@
         return found ? found.name : 'Desconhecido';
     }
 
+    function getExpensePayers(exp) {
+        if (!exp) return [];
+        if (Array.isArray(exp.payers) && exp.payers.length) {
+            const valid = exp.payers
+                .filter(p => p && p.participantId && (Number(p.amountCents) || 0) > 0)
+                .map(p => ({ participantId: p.participantId, amountCents: Number(p.amountCents) || 0 }));
+            if (valid.length) return valid;
+        }
+        if (exp.paidBy) {
+            return [{ participantId: exp.paidBy, amountCents: Number(exp.amountCents) || 0 }];
+        }
+        return [];
+    }
+
+    function formatPayersLabel(payers, members) {
+        if (!payers.length) return 'Desconhecido';
+        if (payers.length === 1) return getMemberName(members, payers[0].participantId);
+        if (payers.length === 2) {
+            return `${getMemberName(members, payers[0].participantId)} e ${getMemberName(members, payers[1].participantId)}`;
+        }
+        return `${getMemberName(members, payers[0].participantId)} + ${payers.length - 1}`;
+    }
+
     function findMyParticipantId(members) {
         const cur = syncApi() && typeof syncApi().getCurrentUser === 'function'
             ? syncApi().getCurrentUser()
@@ -184,8 +209,10 @@
             }
 
             totalCents += amt;
-            if (myId && exp.paidBy === myId) {
-                myBalanceCents += amt;
+            if (myId) {
+                getExpensePayers(exp).forEach(p => {
+                    if (p.participantId === myId) myBalanceCents += p.amountCents;
+                });
             }
             (exp.splits || []).forEach(s => {
                 if (myId && s.participantId === myId) {
@@ -295,16 +322,17 @@
             const isSettle = exp.type === 'settlement';
             row.className = 'fin-expense-row' + (isSettle ? ' is-settlement' : '');
 
-            const payerName = getMemberName(members, exp.paidBy);
+            const payers = getExpensePayers(exp);
             let metaText = '';
             let badgeHtml = '';
 
             if (isSettle) {
+                const payerName = getMemberName(members, exp.paidBy);
                 const toName = getMemberName(members, exp.paidTo);
                 metaText = `${esc(payerName)} pagou para ${esc(toName)}`;
                 badgeHtml = '<span class="fin-badge is-accent">Acerto</span>';
             } else {
-                metaText = `Pago por ${esc(payerName)}`;
+                metaText = `Pago por ${esc(formatPayersLabel(payers, members))}`;
                 const act = exp.activityId ? ideasById.get(exp.activityId) : null;
                 if (act) {
                     badgeHtml = `<span class="fin-badge">${esc(act.title)}</span>`;
@@ -368,11 +396,13 @@
                 return;
             }
 
-            const payer = ensureEntry(exp.paidBy);
-            if (payer) {
-                payer.paidCents += amt;
-                payer.netCents += amt;
-            }
+            getExpensePayers(exp).forEach(p => {
+                const payer = ensureEntry(p.participantId);
+                if (payer) {
+                    payer.paidCents += p.amountCents;
+                    payer.netCents += p.amountCents;
+                }
+            });
 
             (exp.splits || []).forEach(s => {
                 const share = Number(s.amountCents) || 0;
@@ -665,7 +695,10 @@
                     const st = app().getState();
                     const inUse = (st.expenses || []).some(e =>
                         e.resenhaId === selectedPeriodId &&
-                        (e.paidBy === member.id || e.paidTo === member.id || (e.splits || []).some(s => s.participantId === member.id))
+                        (e.paidBy === member.id ||
+                         e.paidTo === member.id ||
+                         getExpensePayers(e).some(p => p.participantId === member.id) ||
+                         (e.splits || []).some(s => s.participantId === member.id))
                     );
                     if (inUse) {
                         app().showToast('Participante possui despesas lançadas; desmarque-o em vez de excluir.');
@@ -700,10 +733,34 @@
         if (existingExpense) {
             if (existingExpense.paidBy) referencedIds.add(existingExpense.paidBy);
             if (existingExpense.paidTo) referencedIds.add(existingExpense.paidTo);
+            getExpensePayers(existingExpense).forEach(p => referencedIds.add(p.participantId));
             (existingExpense.splits || []).forEach(s => referencedIds.add(s.participantId));
         }
         const filtered = allMembers.filter(m => m.active !== false || referencedIds.has(m.id));
         return filtered.length ? filtered : allMembers;
+    }
+
+    function syncMultiPayerUi() {
+        const isSettle = document.getElementById('finExpenseType').value === 'settlement';
+        const memberCount = document.getElementById('finExpensePaidBy').options.length;
+        const toggleBtn = document.getElementById('btnFinToggleMultiPayer');
+        const paidBySel = document.getElementById('finExpensePaidBy');
+        const multiSec = document.getElementById('finMultiPayersSection');
+
+        if (isSettle) {
+            isMultiPayerMode = false;
+            toggleBtn.style.display = 'none';
+            multiSec.style.display = 'none';
+            paidBySel.disabled = false;
+            return;
+        }
+
+        toggleBtn.style.display = memberCount > 1 ? 'inline-block' : 'none';
+        if (memberCount <= 1) isMultiPayerMode = false;
+        toggleBtn.classList.toggle('active', isMultiPayerMode);
+        toggleBtn.textContent = isMultiPayerMode ? '1 Pagador' : '+ Pagadores';
+        paidBySel.disabled = isMultiPayerMode;
+        multiSec.style.display = isMultiPayerMode ? 'block' : 'none';
     }
 
     function toggleExpenseModalTypeFields() {
@@ -717,6 +774,71 @@
         if (isSettle && !titleInput.value.trim()) {
             titleInput.value = 'Acerto';
         }
+        syncMultiPayerUi();
+    }
+
+    function updateMultiPayersValidation(members) {
+        const valEl = document.getElementById('finMultiPayersValidation');
+        const totalCents = toCents(document.getElementById('finExpenseAmount').value);
+        const checked = members.filter(m => modalPayersDraft.get(m.id)?.checked);
+
+        valEl.classList.remove('is-ok', 'is-err');
+        if (!checked.length) {
+            valEl.classList.add('is-err');
+            valEl.textContent = 'Selecione pelo menos 1 pagador.';
+            return;
+        }
+
+        const sumCents = checked.reduce((acc, m) => acc + (modalPayersDraft.get(m.id)?.amountCents || 0), 0);
+        const diff = totalCents - sumCents;
+        if (diff === 0 && totalCents > 0) {
+            valEl.classList.add('is-ok');
+            valEl.textContent = `Soma exata: ${formatBRL(sumCents)}`;
+        } else if (diff > 0) {
+            valEl.classList.add('is-err');
+            valEl.textContent = `Falta ${formatBRL(diff)} para fechar ${formatBRL(totalCents)}.`;
+        } else {
+            valEl.classList.add('is-err');
+            valEl.textContent = `Excede ${formatBRL(Math.abs(diff))} de ${formatBRL(totalCents)}.`;
+        }
+    }
+
+    function renderMultiPayersRows(members) {
+        const list = document.getElementById('finMultiPayersList');
+        const esc = app().escapeHtml;
+        list.innerHTML = '';
+
+        members.forEach(m => {
+            const draft = modalPayersDraft.get(m.id) || { checked: false, amountCents: 0 };
+            const row = document.createElement('div');
+            row.className = 'fin-split-row';
+            row.innerHTML = `
+                <label class="fin-split-check">
+                    <input type="checkbox" data-payer-id="${esc(m.id)}" ${draft.checked ? 'checked' : ''}>
+                    <span>${esc(m.name)}</span>
+                </label>
+                <input type="number" class="fin-split-exact-input" step="0.01" min="0" value="${formatInputVal(draft.amountCents)}" ${draft.checked ? '' : 'disabled'}>
+            `;
+
+            const chk = row.querySelector('input[type="checkbox"]');
+            const numInput = row.querySelector('.fin-split-exact-input');
+
+            chk.addEventListener('change', () => {
+                draft.checked = chk.checked;
+                if (!chk.checked) draft.amountCents = 0;
+                modalPayersDraft.set(m.id, draft);
+                renderMultiPayersRows(members);
+            });
+            numInput.addEventListener('input', () => {
+                draft.amountCents = toCents(numInput.value);
+                modalPayersDraft.set(m.id, draft);
+                updateMultiPayersValidation(members);
+            });
+
+            list.appendChild(row);
+        });
+
+        updateMultiPayersValidation(members);
     }
 
     function renderSplitRows(members) {
@@ -871,7 +993,21 @@
             });
         actSel.value = existing && existing.activityId ? existing.activityId : '';
 
-        // Divisão
+        // Divisão e Pagadores
+        const existingPayers = getExpensePayers(existing);
+        isMultiPayerMode = Boolean(existing && existing.type !== 'settlement' && existingPayers.length > 1);
+        modalPayersDraft = new Map();
+        const existingPayersMap = new Map(existingPayers.map(p => [p.participantId, p.amountCents]));
+        members.forEach(m => {
+            if (existing && existing.type !== 'settlement' && existingPayers.length) {
+                const amt = existingPayersMap.get(m.id) || 0;
+                modalPayersDraft.set(m.id, { checked: amt > 0, amountCents: amt });
+            } else {
+                const isSel = m.id === paidBySel.value;
+                modalPayersDraft.set(m.id, { checked: isSel, amountCents: isSel && existing ? (Number(existing.amountCents) || 0) : 0 });
+            }
+        });
+
         const splitMode = existing && existing.splitMode === 'exact' ? 'exact' : 'equal';
         document.getElementById('finSplitMode').value = splitMode;
 
@@ -890,6 +1026,7 @@
         });
 
         toggleExpenseModalTypeFields();
+        renderMultiPayersRows(members);
         renderSplitRows(members);
         app().openModal('finExpenseModal');
     }
@@ -907,25 +1044,49 @@
         const title = document.getElementById('finExpenseTitle').value.trim();
         const amountCents = toCents(document.getElementById('finExpenseAmount').value);
         const date = document.getElementById('finExpenseDate').value;
-        const paidBy = document.getElementById('finExpensePaidBy').value;
+        let paidBy = document.getElementById('finExpensePaidBy').value;
 
-        if (!title || amountCents <= 0 || !date || !paidBy) {
-            app().showToast('Preencha título, valor, data e pagador.');
+        if (!title || amountCents <= 0 || !date) {
+            app().showToast('Preencha título, valor e data.');
             return;
         }
 
         let paidTo = null;
         let splitMode = 'equal';
         let splits = [];
+        let payers = [];
         let activityId = '';
 
         if (type === 'settlement') {
+            if (!paidBy) {
+                app().showToast('Selecione o pagador.');
+                return;
+            }
             paidTo = document.getElementById('finExpensePaidTo').value;
             if (!paidTo || paidTo === paidBy) {
                 app().showToast('Selecione um recebedor diferente do pagador.');
                 return;
             }
+            payers = [{ participantId: paidBy, amountCents }];
         } else {
+            if (isMultiPayerMode) {
+                payers = members
+                    .filter(m => modalPayersDraft.get(m.id)?.checked && (modalPayersDraft.get(m.id)?.amountCents || 0) > 0)
+                    .map(m => ({ participantId: m.id, amountCents: modalPayersDraft.get(m.id).amountCents }));
+                const payerSum = payers.reduce((acc, p) => acc + p.amountCents, 0);
+                if (!payers.length || payerSum !== amountCents) {
+                    app().showToast('A soma dos pagadores precisa fechar com o valor total.');
+                    return;
+                }
+                paidBy = payers[0].participantId;
+            } else {
+                if (!paidBy) {
+                    app().showToast('Selecione quem pagou.');
+                    return;
+                }
+                payers = [{ participantId: paidBy, amountCents }];
+            }
+
             activityId = document.getElementById('finExpenseActivityId').value || '';
             splitMode = document.getElementById('finSplitMode').value === 'exact' ? 'exact' : 'equal';
             const checkedMembers = members.filter(m => modalSplitDraft.get(m.id)?.checked);
@@ -960,6 +1121,7 @@
             amountCents,
             date,
             paidBy,
+            payers,
             paidTo,
             splitMode,
             splits,
@@ -1015,14 +1177,47 @@
 
         document.getElementById('finExpenseType').addEventListener('change', toggleExpenseModalTypeFields);
 
-        const refreshSplitFromModal = () => {
-            if (!selectedPeriodId) return;
+        const getModalMembers = () => {
+            if (!selectedPeriodId) return [];
             const id = document.getElementById('finExpenseId').value;
             const st = app().getState();
             const existing = id ? (st.expenses || []).find(e => e.id === id) : null;
-            const members = getExpenseEligibleMembers(selectedPeriodId, existing);
-            renderSplitRows(members);
+            return getExpenseEligibleMembers(selectedPeriodId, existing);
         };
+
+        const refreshSplitFromModal = () => {
+            if (!selectedPeriodId) return;
+            const members = getModalMembers();
+            renderSplitRows(members);
+            if (isMultiPayerMode) {
+                updateMultiPayersValidation(members);
+            }
+        };
+
+        document.getElementById('btnFinToggleMultiPayer').addEventListener('click', () => {
+            if (!selectedPeriodId) return;
+            const members = getModalMembers();
+            isMultiPayerMode = !isMultiPayerMode;
+            if (isMultiPayerMode) {
+                const totalCents = toCents(document.getElementById('finExpenseAmount').value);
+                const selectedPaidBy = document.getElementById('finExpensePaidBy').value;
+                const currentSum = members.reduce((acc, m) => acc + (modalPayersDraft.get(m.id)?.checked ? (modalPayersDraft.get(m.id)?.amountCents || 0) : 0), 0);
+                if (currentSum === 0 && selectedPaidBy) {
+                    members.forEach(m => {
+                        const isCur = m.id === selectedPaidBy;
+                        modalPayersDraft.set(m.id, { checked: isCur, amountCents: isCur ? totalCents : 0 });
+                    });
+                }
+                syncMultiPayerUi();
+                renderMultiPayersRows(members);
+            } else {
+                const firstChecked = members.find(m => modalPayersDraft.get(m.id)?.checked);
+                if (firstChecked) {
+                    document.getElementById('finExpensePaidBy').value = firstChecked.id;
+                }
+                syncMultiPayerUi();
+            }
+        });
 
         document.getElementById('finSplitMode').addEventListener('change', () => {
             const mode = document.getElementById('finSplitMode').value;

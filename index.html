@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Rezenha</title>
     <link rel="stylesheet" href="dynamics-ui.css">
-    <link rel="stylesheet" href="cronograma.css?v=20261211-fin2">
+    <link rel="stylesheet" href="cronograma.css?v=20261211-fin3">
     <!-- Supabase JS SDK v2 para sincronização em tempo real (com fallback offline automático) -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
 </head>
@@ -739,7 +739,10 @@
 
                     <div class="form-grid-2">
                         <div class="form-row" style="margin-bottom:0;">
-                            <label for="finExpensePaidBy">Pago por *</label>
+                            <div class="fin-label-row">
+                                <label for="finExpensePaidBy">Pago por *</label>
+                                <button type="button" class="fin-inline-toggle" id="btnFinToggleMultiPayer">+ Pagadores</button>
+                            </div>
                             <select id="finExpensePaidBy" required></select>
                         </div>
                         <div class="form-row" style="margin-bottom:0;" id="finActivityRow">
@@ -751,6 +754,16 @@
                         <div class="form-row" style="margin-bottom:0; display:none;" id="finSettlementRecipientRow">
                             <label for="finExpensePaidTo">Para *</label>
                             <select id="finExpensePaidTo"></select>
+                        </div>
+                    </div>
+
+                    <div class="dashboard-box" id="finMultiPayersSection" style="display:none;">
+                        <div class="dashboard-box-header" style="padding:8px 12px;">
+                            <span>Pagadores</span>
+                        </div>
+                        <div class="dashboard-box-body" style="padding:10px 12px;">
+                            <div class="fin-split-list" id="finMultiPayersList"></div>
+                            <div class="fin-split-validation" id="finMultiPayersValidation"></div>
                         </div>
                     </div>
 
@@ -807,8 +820,8 @@
         </div>
     </div>
 
-    <script src="sync.js?v=20261211-fin2"></script>
-    <script src="app.js?v=20261211-fin2"></script>
-    <script src="financeiro.js?v=20261211-fin2"></script>
+    <script src="sync.js?v=20261211-fin3"></script>
+    <script src="app.js?v=20261211-fin3"></script>
+    <script src="financeiro.js?v=20261211-fin3"></script>
 </body>
 </html>

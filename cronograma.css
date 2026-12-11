@@ -9,6 +9,11 @@
     --ideas-drawer-width: 340px;
 }
 
+.btn-dynamics:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
 /* Top Bar Enhancements */
 .top-bar {
     border-bottom: 1px solid var(--color-border);

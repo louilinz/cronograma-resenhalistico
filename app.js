@@ -392,8 +392,19 @@
         document.getElementById('navModFinanceiro').classList.toggle('active', isFin);
         document.getElementById('navModSettings').classList.toggle('active', isSet);
 
+        document.getElementById('mobileNavInicio').classList.toggle('active', isHome);
+        document.getElementById('mobileNavCronograma').classList.toggle('active', isCron);
+        document.getElementById('mobileNavFinanceiro').classList.toggle('active', isFin);
+        document.getElementById('mobileNavSettings').classList.toggle('active', isSet);
+
+        const fabWrap = document.getElementById('mobileFabWrap');
+        const fabMenu = document.getElementById('mobileFabMenu');
+        if (fabMenu) fabMenu.classList.remove('open');
+        if (fabWrap) fabWrap.classList.toggle('is-hidden', isSet);
+
         if (window.innerWidth <= 768) {
             document.getElementById('leftSidebar').classList.remove('mobile-open');
+            document.getElementById('ideasDrawer').classList.add('collapsed');
         }
         if (isCron) {
             renderAll();
@@ -1500,6 +1511,7 @@
     // ======================================================================
 
     function openModal(id) {
+        document.getElementById('mobileFabMenu')?.classList.remove('open');
         document.getElementById(id).classList.add('open');
     }
 
@@ -1780,22 +1792,45 @@
             switchErpModule('settings');
         });
 
-        // Mobile bottom bar
-        document.getElementById('mobileBtnSidebar').addEventListener('click', () => {
-            document.getElementById('ideasDrawer').classList.add('collapsed');
-            document.getElementById('leftSidebar').classList.toggle('mobile-open');
+        // Mobile bottom bar real + FAB contextual
+        document.getElementById('mobileNavInicio').addEventListener('click', () => switchErpModule('inicio'));
+        document.getElementById('mobileNavCronograma').addEventListener('click', () => switchErpModule('cronograma'));
+        document.getElementById('mobileNavFinanceiro').addEventListener('click', () => switchErpModule('financeiro'));
+        document.getElementById('mobileNavSettings').addEventListener('click', () => switchErpModule('settings'));
+
+        const fabBtn = document.getElementById('mobileFabBtn');
+        const fabMenu = document.getElementById('mobileFabMenu');
+        const fabWrap = document.getElementById('mobileFabWrap');
+        fabBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (ui.activeErpModule === 'financeiro') {
+                fabMenu.classList.remove('open');
+                if (state.resenhas.length && window.RezenhaFinanceiro?.openNewExpense) {
+                    window.RezenhaFinanceiro.openNewExpense();
+                } else {
+                    openResenhaModal();
+                }
+                return;
+            }
+            document.getElementById('mobileFabExpense').style.display = state.resenhas.length ? 'block' : 'none';
+            fabMenu.classList.toggle('open');
         });
-        document.getElementById('mobileBtnNewIdea').addEventListener('click', () => {
-            switchErpModule('cronograma');
+        document.getElementById('mobileFabPeriod').addEventListener('click', () => {
+            fabMenu.classList.remove('open');
+            openResenhaModal();
+        });
+        document.getElementById('mobileFabIdea').addEventListener('click', () => {
+            fabMenu.classList.remove('open');
             openIdeaModal();
         });
-        document.getElementById('mobileBtnDrawer').addEventListener('click', () => {
-            switchErpModule('cronograma');
-            document.getElementById('leftSidebar').classList.remove('mobile-open');
-            document.getElementById('ideasDrawer').classList.toggle('collapsed');
+        document.getElementById('mobileFabExpense').addEventListener('click', () => {
+            fabMenu.classList.remove('open');
+            if (window.RezenhaFinanceiro?.openNewExpense) window.RezenhaFinanceiro.openNewExpense();
         });
-        document.getElementById('mobileBtnSettings').addEventListener('click', () => {
-            switchErpModule('settings');
+        document.addEventListener('click', (e) => {
+            if (fabMenu.classList.contains('open') && !fabWrap.contains(e.target)) {
+                fabMenu.classList.remove('open');
+            }
         });
 
         // Navegação Hoje / Anterior / Próximo

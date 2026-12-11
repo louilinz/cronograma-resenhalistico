@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Rezenha</title>
     <link rel="stylesheet" href="dynamics-ui.css">
-    <link rel="stylesheet" href="cronograma.css?v=20261211-dash1">
+    <link rel="stylesheet" href="cronograma.css?v=20261211-mob1">
     <!-- Supabase JS SDK v2 para sincronização em tempo real (com fallback offline automático) -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
 </head>
@@ -226,7 +226,7 @@
 
                     <div class="dash-main-grid">
                         <div class="dash-col">
-                            <div class="dashboard-box">
+                            <div class="dashboard-box" id="dashBoxSpotlight">
                                 <div class="dashboard-box-header">
                                     <span>Em Destaque</span>
                                     <span class="fin-header-badge" id="dashSpotlightBadge">—</span>
@@ -234,28 +234,34 @@
                                 <div class="dashboard-box-body" id="dashSpotlightBody"></div>
                             </div>
 
-                            <div class="dashboard-box">
+                            <div class="dashboard-box dash-collapsible is-mobile-collapsed" id="dashBoxUpcoming">
                                 <div class="dashboard-box-header">
-                                    <span>Próximos 7 dias</span>
-                                    <button type="button" class="btn-dynamics btn-dynamics-sm fin-header-btn" id="btnDashOpenCronograma">Cronograma</button>
+                                    <span>Próximos 7 dias <small class="dash-count-badge" id="dashUpcomingCount"></small></span>
+                                    <div class="dash-header-actions">
+                                        <button type="button" class="btn-dynamics btn-dynamics-sm fin-header-btn" id="btnDashOpenCronograma">Cronograma</button>
+                                        <button type="button" class="btn-dynamics btn-dynamics-sm fin-header-btn dash-collapse-btn" data-toggle-box="dashBoxUpcoming" aria-expanded="false">+</button>
+                                    </div>
                                 </div>
                                 <div class="dashboard-box-body" id="dashUpcomingBody"></div>
                             </div>
                         </div>
 
                         <div class="dash-col">
-                            <div class="dashboard-box">
+                            <div class="dashboard-box" id="dashBoxAcertos">
                                 <div class="dashboard-box-header">
-                                    <span>Acertos &amp; Pix</span>
+                                    <span>Acertos &amp; Pix <small class="dash-count-badge" id="dashAcertosCount"></small></span>
                                     <button type="button" class="btn-dynamics btn-dynamics-sm fin-header-btn" id="btnDashOpenAcertos">Ver todos</button>
                                 </div>
                                 <div class="dashboard-box-body" id="dashAcertosBody"></div>
                             </div>
 
-                            <div class="dashboard-box">
+                            <div class="dashboard-box dash-collapsible is-mobile-collapsed" id="dashBoxOverview">
                                 <div class="dashboard-box-header">
-                                    <span>Períodos &amp; Grupos</span>
-                                    <button type="button" class="btn-dynamics btn-dynamics-sm fin-header-btn" id="btnDashOpenSettings">Grupos</button>
+                                    <span>Períodos &amp; Grupos <small class="dash-count-badge" id="dashOverviewCount"></small></span>
+                                    <div class="dash-header-actions">
+                                        <button type="button" class="btn-dynamics btn-dynamics-sm fin-header-btn" id="btnDashOpenSettings">Grupos</button>
+                                        <button type="button" class="btn-dynamics btn-dynamics-sm fin-header-btn dash-collapse-btn" data-toggle-box="dashBoxOverview" aria-expanded="false">+</button>
+                                    </div>
                                 </div>
                                 <div class="dashboard-box-body" id="dashOverviewBody"></div>
                             </div>
@@ -552,20 +558,34 @@
         </section>
     </div>
 
-    <!-- NAVEGAÇÃO MOBILE INFERIOR (DYNAMICS UI <= 768px) -->
-    <nav class="bottom-nav-mobile">
-        <div class="bottom-nav-item" id="mobileBtnSidebar" title="Módulos">
-            <div class="icon-square"></div>
+    <!-- AÇÃO RÁPIDA CONTEXTUAL MOBILE (<= 768px) -->
+    <div class="mobile-fab-wrap" id="mobileFabWrap">
+        <div class="mobile-fab-menu" id="mobileFabMenu">
+            <button type="button" class="mobile-fab-action" id="mobileFabPeriod">+ Período</button>
+            <button type="button" class="mobile-fab-action" id="mobileFabIdea">+ Atividade</button>
+            <button type="button" class="mobile-fab-action" id="mobileFabExpense">+ Despesa</button>
         </div>
-        <div class="bottom-nav-item" id="mobileBtnNewIdea" title="Nova Atividade">
-            <span style="font-size:16px; font-weight:700;">+</span>
-        </div>
-        <div class="bottom-nav-item" id="mobileBtnDrawer" title="Atividades">
-            <span style="font-size:11px; font-weight:700; text-transform:uppercase;">Atividades</span>
-        </div>
-        <div class="bottom-nav-item" id="mobileBtnSettings" title="Configurações">
-            <div class="icon-square"></div>
-        </div>
+        <button type="button" class="mobile-fab-btn" id="mobileFabBtn" title="Ação rápida" aria-label="Criar">+</button>
+    </div>
+
+    <!-- NAVEGAÇÃO MOBILE INFERIOR REAL (MÓDULOS ERP <= 768px) -->
+    <nav class="bottom-nav-mobile" id="bottomNavMobile" aria-label="Módulos mobile">
+        <button type="button" class="bottom-nav-item active" id="mobileNavInicio" data-erp-mod="inicio">
+            <span class="icon-square"></span>
+            <span class="bottom-nav-label">Início</span>
+        </button>
+        <button type="button" class="bottom-nav-item" id="mobileNavCronograma" data-erp-mod="cronograma">
+            <span class="icon-square"></span>
+            <span class="bottom-nav-label">Agenda</span>
+        </button>
+        <button type="button" class="bottom-nav-item" id="mobileNavFinanceiro" data-erp-mod="financeiro">
+            <span class="icon-square"></span>
+            <span class="bottom-nav-label">Finanças</span>
+        </button>
+        <button type="button" class="bottom-nav-item" id="mobileNavSettings" data-erp-mod="settings">
+            <span class="icon-square"></span>
+            <span class="bottom-nav-label">Config</span>
+        </button>
     </nav>
 
     <!-- ======================================================================
@@ -984,9 +1004,9 @@
         </div>
     </div>
 
-    <script src="sync.js?v=20261211-dash1"></script>
-    <script src="app.js?v=20261211-dash1"></script>
-    <script src="financeiro.js?v=20261211-dash1"></script>
-    <script src="dashboard.js?v=20261211-dash1"></script>
+    <script src="sync.js?v=20261211-mob1"></script>
+    <script src="app.js?v=20261211-mob1"></script>
+    <script src="financeiro.js?v=20261211-mob1"></script>
+    <script src="dashboard.js?v=20261211-mob1"></script>
 </body>
 </html>

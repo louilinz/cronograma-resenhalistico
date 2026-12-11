@@ -228,6 +228,9 @@
             })
             .slice(0, 6);
 
+        const countEl = document.getElementById('dashUpcomingCount');
+        if (countEl) countEl.textContent = upcoming.length ? `(${upcoming.length})` : '';
+
         if (!upcoming.length) {
             body.innerHTML = '<div class="dash-empty-note">Nenhuma atividade agendada para os próximos 7 dias.</div>';
             return;
@@ -261,9 +264,16 @@
 
     function renderAcertosCard(snap, esc) {
         const body = document.getElementById('dashAcertosBody');
+        const box = document.getElementById('dashBoxAcertos');
+        const countEl = document.getElementById('dashAcertosCount');
         body.innerHTML = '';
 
-        if (!snap.pendingToConfirm.length && !snap.myDebts.length && !snap.myReceivables.length) {
+        const pendingTotal = snap.pendingToConfirm.length + snap.myDebts.length;
+        const hasActionable = pendingTotal > 0 || snap.myReceivables.length > 0;
+        if (box) box.classList.toggle('is-settled-compact', !hasActionable);
+        if (countEl) countEl.textContent = pendingTotal ? `(${pendingTotal})` : (!hasActionable ? '— Quitado' : '');
+
+        if (!hasActionable) {
             body.innerHTML = '<div class="fin-settled-banner">Tudo quitado em todos os seus períodos.</div>';
             return;
         }
@@ -339,6 +349,8 @@
 
     function renderOverviewCard(periods, ideas, periodStats, esc) {
         const body = document.getElementById('dashOverviewBody');
+        const countEl = document.getElementById('dashOverviewCount');
+        if (countEl) countEl.textContent = periods.length ? `(${periods.length})` : '';
         body.innerHTML = '';
 
         const groups = syncApi() && typeof syncApi().getGroups === 'function' ? syncApi().getGroups() : [];
@@ -410,6 +422,21 @@
         document.getElementById('btnDashOpenCronograma').addEventListener('click', () => app().switchErpModule('cronograma'));
         document.getElementById('btnDashOpenAcertos').addEventListener('click', () => fin()?.openTab('settlements'));
         document.getElementById('btnDashOpenSettings').addEventListener('click', () => app().switchErpModule('settings'));
+
+        document.querySelectorAll('.dash-collapsible .dashboard-box-header').forEach(hdr => {
+            hdr.addEventListener('click', (e) => {
+                if (window.innerWidth > 768) return;
+                if (e.target.closest('button') && !e.target.closest('.dash-collapse-btn')) return;
+                const box = hdr.closest('.dash-collapsible');
+                if (!box) return;
+                const collapsed = box.classList.toggle('is-mobile-collapsed');
+                const btn = box.querySelector('.dash-collapse-btn');
+                if (btn) {
+                    btn.textContent = collapsed ? '+' : '−';
+                    btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+                }
+            });
+        });
     }
 
     function init() {

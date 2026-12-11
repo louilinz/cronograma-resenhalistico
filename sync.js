@@ -26,6 +26,16 @@
     let activeChannel = null;
     let pushTimer = null;
     let isBootstrappingAuth = false;
+    let vizTimer = null;
+    let vizIndex = 0;
+
+    const VIZ_SCENES = [
+        { hex: '#CE1522', tint: 'rgba(206, 21, 34, 0.09)', badge: 'CRONOGRAMA', caption: '01 / Períodos e grade horária' },
+        { hex: '#0078D4', tint: 'rgba(0, 120, 212, 0.09)',  badge: 'ATIVIDADES', caption: '02 / Encaixe fluido de horários' },
+        { hex: '#107C10', tint: 'rgba(16, 124, 16, 0.09)',  badge: 'TEMPO REAL', caption: '03 / Salas privadas sincronizadas' },
+        { hex: '#5C2D91', tint: 'rgba(92, 45, 145, 0.09)',  badge: 'MODO FOCO',  caption: '04 / Visão dedicada por período' },
+        { hex: '#D83B01', tint: 'rgba(216, 59, 1, 0.09)',   badge: 'PERSONALIZÁVEL', caption: '05 / Cores e módulos estilo ERP' }
+    ];
 
     function escapeHtml(str) {
         return String(str || '')
@@ -68,7 +78,58 @@
             url.searchParams.delete('convite');
             history.replaceState(null, '', url.pathname + (url.search ? url.search : '') + url.hash);
         }
+
+        // Captura eventual erro retornado pelo provedor OAuth na URL
+        const errDesc = url.searchParams.get('error_description') || new URLSearchParams(url.hash.replace(/^#/, '')).get('error_description');
+        if (errDesc) {
+            showLandingError(decodeURIComponent(errDesc.replace(/\+/g, ' ')));
+            url.searchParams.delete('error');
+            url.searchParams.delete('error_code');
+            url.searchParams.delete('error_description');
+            history.replaceState(null, '', url.pathname + (url.search ? url.search : ''));
+        }
+
         updatePendingInviteBanner();
+    }
+
+    function showLandingError(msg) {
+        const box = document.getElementById('landingAuthError');
+        if (!box) return;
+        box.style.display = msg ? 'block' : 'none';
+        box.textContent = msg || '';
+    }
+
+    function applyVizScene(idx) {
+        vizIndex = (idx + VIZ_SCENES.length) % VIZ_SCENES.length;
+        const scene = VIZ_SCENES[vizIndex];
+        const stage = document.getElementById('landingVisualizer');
+        if (!stage) return;
+        stage.dataset.scene = String(vizIndex);
+        stage.style.setProperty('--viz-accent', scene.hex);
+        stage.style.setProperty('--viz-tint', scene.tint);
+
+        const badge = document.getElementById('vizSceneBadge');
+        if (badge) badge.textContent = scene.badge;
+
+        const cap = document.getElementById('vizSceneCaption');
+        if (cap) cap.textContent = scene.caption;
+
+        document.querySelectorAll('#vizSceneDots .viz-dot').forEach((dot, i) => {
+            dot.classList.toggle('active', i === vizIndex);
+        });
+    }
+
+    function setLandingGate(showLanding) {
+        document.body.classList.toggle('auth-gate-active', showLanding);
+        if (showLanding) {
+            applyVizScene(vizIndex);
+            if (!vizTimer) {
+                vizTimer = setInterval(() => applyVizScene(vizIndex + 1), 3200);
+            }
+        } else if (vizTimer) {
+            clearInterval(vizTimer);
+            vizTimer = null;
+        }
     }
 
     function updatePendingInviteBanner() {
@@ -76,6 +137,10 @@
         const banner = document.getElementById('pendingInviteBanner');
         if (banner) {
             banner.style.display = (pending && !currentUser) ? 'flex' : 'none';
+        }
+        const landingInvite = document.getElementById('landingInviteNotice');
+        if (landingInvite) {
+            landingInvite.style.display = (pending && !currentUser) ? 'block' : 'none';
         }
     }
 
@@ -117,12 +182,14 @@
         updatePendingInviteBanner();
 
         if (!currentUser) {
+            setLandingGate(true);
             loggedOutBox.style.display = 'flex';
             loggedInBox.style.display = 'none';
             setSyncUiStatus('local', 'Entrar (Google)');
             return;
         }
 
+        setLandingGate(false);
         loggedOutBox.style.display = 'none';
         loggedInBox.style.display = 'flex';
 
@@ -413,10 +480,11 @@
             document.getElementById('syncModal').classList.add('open');
         });
 
-        // Login com Google via Supabase OAuth
-        document.getElementById('btnGoogleLogin').addEventListener('click', async () => {
+        // Login com Google via Supabase OAuth (Modal e Página Inicial Split-Screen)
+        const triggerGoogleLogin = async () => {
+            showLandingError('');
             if (!supaClient) {
-                hooks.notify('Conectando ao Supabase, tente novamente em 1 segundo.');
+                hooks.notify('Conectando ao servidor, tente novamente em 1 segundo.');
                 return;
             }
             const redirectTo = window.location.origin + window.location.pathname;
@@ -425,8 +493,26 @@
                 options: { redirectTo }
             });
             if (error) {
+                showLandingError('Erro no login Google: ' + error.message);
                 hooks.notify('Erro no login Google: ' + error.message);
             }
+        };
+
+        document.getElementById('btnGoogleLogin').addEventListener('click', triggerGoogleLogin);
+        const btnLandingGoogle = document.getElementById('btnLandingGoogle');
+        if (btnLandingGoogle) {
+            btnLandingGoogle.addEventListener('click', triggerGoogleLogin);
+        }
+
+        document.querySelectorAll('#vizSceneDots .viz-dot').forEach(dot => {
+            dot.addEventListener('click', () => {
+                const idx = Number(dot.dataset.vizIdx) || 0;
+                applyVizScene(idx);
+                if (vizTimer) {
+                    clearInterval(vizTimer);
+                    vizTimer = setInterval(() => applyVizScene(vizIndex + 1), 3200);
+                }
+            });
         });
 
         // Logout
@@ -571,12 +657,11 @@
         // Se chegou por link de convite e ainda não está logado, abre o modal automaticamente
         const { data: sessionData } = await supaClient.auth.getSession();
         if (sessionData?.session?.user) {
+            setLandingGate(false);
             await handleAuthenticatedSession(sessionData.session.user);
         } else {
+            setLandingGate(true);
             renderAuthModalState();
-            if (localStorage.getItem(PENDING_INVITE_KEY)) {
-                document.getElementById('syncModal').classList.add('open');
-            }
         }
 
         supaClient.auth.onAuthStateChange((event, session) => {

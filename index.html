@@ -3,13 +3,112 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cronograma Resenhalístico</title>
+    <title>Rezenha</title>
     <link rel="stylesheet" href="dynamics-ui.css">
     <link rel="stylesheet" href="cronograma.css">
     <!-- Supabase JS SDK v2 para sincronização em tempo real (com fallback offline automático) -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
 </head>
-<body class="layout-app" id="appBody">
+<body class="layout-app auth-gate-active" id="appBody">
+
+    <!-- ======================================================================
+         PÁGINA INICIAL SPLIT-SCREEN (50% LOGIN / 50% VISUALIZER FLUIDO)
+         ====================================================================== -->
+    <section class="auth-landing" id="authLandingScreen" aria-label="Acesso Rezenha">
+        <div class="landing-left">
+            <div class="landing-login-card">
+                <div class="landing-brand-row">
+                    <div class="logo-reserved-box" title="Espaço reservado à logo">
+                        <div class="icon-square"></div>
+                    </div>
+                    <h1 class="brand-wordmark">RE<span class="brand-s-mirror">S</span>ENHA</h1>
+                </div>
+
+                <p class="landing-tagline">Planejamento modular e colaborativo em tempo real.</p>
+
+                <div class="landing-notice" id="landingInviteNotice" style="display:none;">
+                    Convite recebido — entre com sua conta Google para acessar a sala.
+                </div>
+
+                <div class="landing-error" id="landingAuthError" style="display:none;"></div>
+
+                <button type="button" class="btn-dynamics btn-landing-google" id="btnLandingGoogle">
+                    <span>Entrar com Google</span>
+                    <span aria-hidden="true">&rarr;</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="landing-right" id="landingVisualizer" data-scene="0">
+            <div class="viz-wrapper">
+                <div class="viz-erp-frame">
+                    <div class="viz-topbar">
+                        <div class="viz-topbar-left">
+                            <div class="viz-logo-cell"><span class="viz-sq"></span></div>
+                            <span class="viz-brand">RE<span class="brand-s-mirror">S</span>ENHA</span>
+                        </div>
+                        <span class="viz-module-pill" id="vizSceneBadge">CRONOGRAMA</span>
+                    </div>
+
+                    <div class="viz-body">
+                        <div class="viz-rail">
+                            <div class="viz-rail-item active"><span class="viz-sq"></span></div>
+                            <div class="viz-rail-item"><span class="viz-sq"></span></div>
+                            <div class="viz-rail-item" style="margin-top:auto;"><span class="viz-sq"></span></div>
+                        </div>
+
+                        <div class="viz-grid">
+                            <div class="viz-col">
+                                <div class="viz-col-head">SEX <strong>18</strong></div>
+                                <div class="viz-col-slots">
+                                    <div class="viz-window viz-w-1"></div>
+                                    <div class="viz-block viz-b-1">
+                                        <small>18:30</small>
+                                        <span>Check-in</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="viz-col">
+                                <div class="viz-col-head is-accent">SÁB <strong>19</strong></div>
+                                <div class="viz-col-slots">
+                                    <div class="viz-window viz-w-2"></div>
+                                    <div class="viz-block viz-b-2">
+                                        <small>14:00</small>
+                                        <span>Praia &amp; Trilha</span>
+                                    </div>
+                                    <div class="viz-block viz-b-3 is-accent">
+                                        <small>20:00</small>
+                                        <span>Jantar</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="viz-col">
+                                <div class="viz-col-head">DOM <strong>20</strong></div>
+                                <div class="viz-col-slots">
+                                    <div class="viz-window viz-w-3"></div>
+                                    <div class="viz-block viz-b-4">
+                                        <small>11:00</small>
+                                        <span>Almoço</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="viz-footer">
+                    <span class="viz-caption" id="vizSceneCaption">01 / Grade de períodos e horários</span>
+                    <div class="viz-dots" id="vizSceneDots">
+                        <button type="button" class="viz-dot active" data-viz-idx="0" aria-label="Cena 1"></button>
+                        <button type="button" class="viz-dot" data-viz-idx="1" aria-label="Cena 2"></button>
+                        <button type="button" class="viz-dot" data-viz-idx="2" aria-label="Cena 3"></button>
+                        <button type="button" class="viz-dot" data-viz-idx="3" aria-label="Cena 4"></button>
+                        <button type="button" class="viz-dot" data-viz-idx="4" aria-label="Cena 5"></button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
 
     <!-- ======================================================================
          TOP BAR (48px - DYNAMICS UI)

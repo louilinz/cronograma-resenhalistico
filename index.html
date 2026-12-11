@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Rezenha</title>
     <link rel="stylesheet" href="dynamics-ui.css">
-    <link rel="stylesheet" href="cronograma.css?v=20261211-etapa3">
+    <link rel="stylesheet" href="cronograma.css?v=20261211-etapa4">
     <!-- Supabase JS SDK v2 para sincronização em tempo real (com fallback offline automático) -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
 </head>
@@ -300,6 +300,7 @@
                     <div class="fin-tabs" id="finTabs" role="tablist" aria-label="Financeiro">
                         <button type="button" class="fin-tab active" data-fin-tab="expenses">Despesas</button>
                         <button type="button" class="fin-tab" data-fin-tab="balances">Saldos</button>
+                        <button type="button" class="fin-tab" data-fin-tab="settlements">Acertos</button>
                     </div>
                 </div>
             </div>
@@ -314,7 +315,7 @@
                     </div>
 
                     <div id="finPeriodContent" style="display:none;">
-                        <div class="fin-kpi-grid">
+                        <div class="fin-kpi-grid" id="finKpiGrid">
                             <div class="fin-kpi-card">
                                 <span class="fin-kpi-label">Total</span>
                                 <strong class="fin-kpi-value" id="finKpiTotal">R$ 0,00</strong>
@@ -335,6 +336,10 @@
 
                         <div id="finTabBalances" style="display:none;">
                             <div id="finBalancesContainer"></div>
+                        </div>
+
+                        <div id="finTabSettlements" style="display:none;">
+                            <div id="finSettlementsContainer"></div>
                         </div>
                     </div>
                 </div>
@@ -773,17 +778,24 @@
 
                     <div class="form-grid-2">
                         <div class="form-row" style="margin-bottom:0;">
-                            <div class="fin-label-row">
-                                <label for="finExpensePaidBy">Pago por *</label>
-                                <button type="button" class="fin-inline-toggle" id="btnFinToggleMultiPayer">+ Pagadores</button>
-                            </div>
-                            <select id="finExpensePaidBy" required></select>
+                            <label for="finExpensePeriodId">Período *</label>
+                            <select id="finExpensePeriodId" required></select>
                         </div>
                         <div class="form-row" style="margin-bottom:0;" id="finActivityRow">
                             <label for="finExpenseActivityId">Atividade</label>
                             <select id="finExpenseActivityId">
                                 <option value="">Nenhuma</option>
                             </select>
+                        </div>
+                    </div>
+
+                    <div class="form-grid-2">
+                        <div class="form-row" style="margin-bottom:0;">
+                            <div class="fin-label-row">
+                                <label for="finExpensePaidBy">Pago por *</label>
+                                <button type="button" class="fin-inline-toggle" id="btnFinToggleMultiPayer">+ Pagadores</button>
+                            </div>
+                            <select id="finExpensePaidBy" required></select>
                         </div>
                         <div class="form-row" style="margin-bottom:0; display:none;" id="finSettlementRecipientRow">
                             <label for="finExpensePaidTo">Para *</label>
@@ -812,6 +824,16 @@
                         <div class="dashboard-box-body" style="padding:10px 12px;">
                             <div class="fin-split-list" id="finSplitParticipantsList"></div>
                             <div class="fin-split-validation" id="finSplitValidation"></div>
+                        </div>
+                    </div>
+
+                    <div class="fin-receipt-row" id="finReceiptSection">
+                        <input type="file" id="finReceiptInput" accept="image/*" style="display:none;">
+                        <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnFinAttachReceipt">+ Anexar Recibo</button>
+                        <div class="fin-receipt-meta" id="finReceiptMeta" style="display:none;">
+                            <span id="finReceiptFileName"></span>
+                            <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnFinViewReceipt">Ver</button>
+                            <button type="button" class="btn-dynamics btn-dynamics-sm" id="btnFinRemoveReceipt">&times;</button>
                         </div>
                     </div>
                 </div>
@@ -854,8 +876,26 @@
         </div>
     </div>
 
-    <script src="sync.js?v=20261211-etapa3"></script>
-    <script src="app.js?v=20261211-etapa3"></script>
-    <script src="financeiro.js?v=20261211-etapa3"></script>
+    <!-- ======================================================================
+         MODAL 6: VISUALIZAÇÃO DE RECIBO / NOTA FISCAL
+         ====================================================================== -->
+    <div class="modal-overlay" id="finReceiptViewModal">
+        <div class="modal-box modal-box-lg">
+            <div class="modal-header">
+                <span>Recibo</span>
+                <span style="cursor:pointer; font-size:18px;" data-close-modal>&times;</span>
+            </div>
+            <div class="modal-body">
+                <img id="finReceiptViewImg" class="fin-receipt-preview-img" src="" alt="Recibo">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-dynamics btn-dynamics-primary" data-close-modal>Fechar</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="sync.js?v=20261211-etapa4"></script>
+    <script src="app.js?v=20261211-etapa4"></script>
+    <script src="financeiro.js?v=20261211-etapa4"></script>
 </body>
 </html>

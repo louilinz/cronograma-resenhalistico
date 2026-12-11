@@ -35,6 +35,7 @@
     let periodosCache = new Map();     // periodo_id -> db row
     let periodoGroupsMap = new Map();  // periodo_id -> [grupo_id]
     let periodoGuestsMap = new Map();  // periodo_id -> [{ periodo_id, user_id, role }]
+    let acertosPixCache = [];          // [{ id, periodo_id, from_user_id, to_user_id, amount_cents, origin_summary, status, expense_id, created_at, confirmed_at }]
     let activeGroupId = localStorage.getItem(ACTIVE_GROUP_KEY) || '';
     let periodChannels = new Map();    // periodo_id -> RealtimeChannel
 
@@ -255,6 +256,11 @@
                 const body = msg?.payload;
                 if (!body || body.sessionId === CLIENT_SESSION_ID) return;
                 pullSinglePeriodFromDb(periodoId, body.author || 'Amigo(a)');
+            })
+            .on('broadcast', { event: 'acertos_update' }, (msg) => {
+                const body = msg?.payload;
+                if (!body || body.sessionId === CLIENT_SESSION_ID) return;
+                refreshAcertosPix();
             })
             .subscribe();
         periodChannels.set(periodoId, ch);
@@ -523,14 +529,16 @@
             grpMemRes,
             perRes,
             perGrpRes,
-            perGuestRes
+            perGuestRes,
+            acertosRes
         ] = await Promise.all([
             supaClient.from('perfis').select('user_id, display_name, email, avatar_url, pix_key'),
             supaClient.from('grupos').select('id, name, owner_id, invite_token, created_at').order('created_at', { ascending: true }),
             supaClient.from('grupo_membros').select('grupo_id, user_id, role, joined_at').order('joined_at', { ascending: true }),
             supaClient.from('periodos').select('id, owner_id, title, start_datetime, end_datetime, location, color, album_url, description, links, invite_token, payload, updated_by, updated_at, created_at').order('start_datetime', { ascending: true }),
             supaClient.from('periodo_grupos').select('periodo_id, grupo_id'),
-            supaClient.from('periodo_convidados').select('periodo_id, user_id, role, joined_at').order('joined_at', { ascending: true })
+            supaClient.from('periodo_convidados').select('periodo_id, user_id, role, joined_at').order('joined_at', { ascending: true }),
+            supaClient.from('acertos_pix').select('id, periodo_id, from_user_id, to_user_id, amount_cents, origin_summary, status, expense_id, created_at, confirmed_at').order('created_at', { ascending: false })
         ]);
 
         if (perRes.error) {
@@ -561,6 +569,8 @@
             if (!periodoGuestsMap.has(pc.periodo_id)) periodoGuestsMap.set(pc.periodo_id, []);
             periodoGuestsMap.get(pc.periodo_id).push(pc);
         });
+
+        acertosPixCache = acertosRes.data || [];
 
         periodosCache = new Map();
         (perRes.data || []).forEach(p => periodosCache.set(p.id, p));
@@ -967,6 +977,142 @@
     }
 
     // ======================================================================
+    // ACERTOS PIX (3 ESTÁGIOS) & STORAGE DE RECIBOS (ETAPA 4)
+    // ======================================================================
+
+    function broadcastAcertosUpdate(periodoId) {
+        const ch = periodChannels.get(periodoId);
+        if (ch) {
+            ch.send({
+                type: 'broadcast',
+                event: 'acertos_update',
+                payload: { sessionId: CLIENT_SESSION_ID }
+            }).catch(() => {});
+        }
+    }
+
+    async function refreshAcertosPix() {
+        if (!supaClient || !currentUser) return;
+        const { data, error } = await supaClient
+            .from('acertos_pix')
+            .select('id, periodo_id, from_user_id, to_user_id, amount_cents, origin_summary, status, expense_id, created_at, confirmed_at')
+            .order('created_at', { ascending: false });
+        if (!error && data) {
+            acertosPixCache = data;
+            if (window.RezenhaFinanceiro && typeof window.RezenhaFinanceiro.render === 'function') {
+                window.RezenhaFinanceiro.render();
+            }
+        }
+    }
+
+    async function reportPixPayment({ periodoId, fromUserId, toUserId, amountCents, originSummary }) {
+        if (!supaClient || !currentUser) return null;
+        const { data, error } = await supaClient
+            .from('acertos_pix')
+            .insert({
+                periodo_id: periodoId,
+                from_user_id: fromUserId,
+                to_user_id: toUserId,
+                amount_cents: Math.round(amountCents),
+                origin_summary: String(originSummary || '').slice(0, 300),
+                status: 'pending'
+            })
+            .select('id, periodo_id, from_user_id, to_user_id, amount_cents, origin_summary, status, expense_id, created_at, confirmed_at')
+            .single();
+
+        if (error) {
+            hooks.notify('Erro ao informar pagamento: ' + error.message);
+            return null;
+        }
+        acertosPixCache.unshift(data);
+        broadcastAcertosUpdate(periodoId);
+        if (window.RezenhaFinanceiro && typeof window.RezenhaFinanceiro.render === 'function') {
+            window.RezenhaFinanceiro.render();
+        }
+        return data;
+    }
+
+    async function confirmPixPayment(acertoId, expenseId) {
+        if (!supaClient || !currentUser || !acertoId) return false;
+        const nowIso = new Date().toISOString();
+        const { data, error } = await supaClient
+            .from('acertos_pix')
+            .update({
+                status: 'confirmed',
+                confirmed_at: nowIso,
+                expense_id: expenseId || ''
+            })
+            .eq('id', acertoId)
+            .select('id, periodo_id, from_user_id, to_user_id, amount_cents, origin_summary, status, expense_id, created_at, confirmed_at')
+            .single();
+
+        if (error) {
+            hooks.notify('Somente quem recebe pode confirmar este recebimento.');
+            return false;
+        }
+        const idx = acertosPixCache.findIndex(a => a.id === acertoId);
+        if (idx >= 0) acertosPixCache[idx] = data;
+        broadcastAcertosUpdate(data.periodo_id);
+        return true;
+    }
+
+    async function cancelPixPayment(acertoId) {
+        if (!supaClient || !currentUser || !acertoId) return false;
+        const { data, error } = await supaClient
+            .from('acertos_pix')
+            .update({ status: 'cancelled' })
+            .eq('id', acertoId)
+            .select('id, periodo_id, from_user_id, to_user_id, amount_cents, origin_summary, status, expense_id, created_at, confirmed_at')
+            .single();
+
+        if (error) {
+            hooks.notify('Erro ao cancelar solicitação: ' + error.message);
+            return false;
+        }
+        const idx = acertosPixCache.findIndex(a => a.id === acertoId);
+        if (idx >= 0) acertosPixCache[idx] = data;
+        broadcastAcertosUpdate(data.periodo_id);
+        if (window.RezenhaFinanceiro && typeof window.RezenhaFinanceiro.render === 'function') {
+            window.RezenhaFinanceiro.render();
+        }
+        return true;
+    }
+
+    async function uploadReceiptImage(periodId, expenseId, blob) {
+        if (!supaClient || !currentUser || !periodId || !expenseId || !blob) return null;
+        const path = `${periodId}/${expenseId}_${Date.now()}.jpg`;
+        const { error } = await supaClient.storage
+            .from('recibos')
+            .upload(path, blob, {
+                contentType: 'image/jpeg',
+                upsert: true
+            });
+        if (error) {
+            hooks.notify('Erro ao enviar recibo: ' + error.message);
+            return null;
+        }
+        return path;
+    }
+
+    async function getReceiptSignedUrl(path) {
+        if (!supaClient || !currentUser || !path) return null;
+        const { data, error } = await supaClient.storage
+            .from('recibos')
+            .createSignedUrl(path, 3600);
+        if (error || !data?.signedUrl) {
+            hooks.notify('Não foi possível abrir o recibo.');
+            return null;
+        }
+        return data.signedUrl;
+    }
+
+    async function deleteReceiptImage(path) {
+        if (!supaClient || !currentUser || !path) return false;
+        const { error } = await supaClient.storage.from('recibos').remove([path]);
+        return !error;
+    }
+
+    // ======================================================================
     // EVENTOS DE CONFIGURAÇÕES & AUTH
     // ======================================================================
 
@@ -1016,6 +1162,7 @@
             periodosCache.clear();
             periodoGroupsMap.clear();
             periodoGuestsMap.clear();
+            acertosPixCache = [];
             renderSettingsUi();
             hooks.notify('Você saiu da sua conta Google.');
         });
@@ -1148,6 +1295,7 @@
                 periodosCache.clear();
                 periodoGroupsMap.clear();
                 periodoGuestsMap.clear();
+                acertosPixCache = [];
                 renderSettingsUi();
             }
         });
@@ -1179,6 +1327,13 @@
         rotatePeriodInviteLink,
         removePeriodGuest,
         refreshWorkspace: refreshUnifiedWorkspace,
+        getAcertosPix: () => acertosPixCache.slice(),
+        reportPixPayment,
+        confirmPixPayment,
+        cancelPixPayment,
+        uploadReceiptImage,
+        getReceiptSignedUrl,
+        deleteReceiptImage,
         getClient: () => supaClient
     };
 })();

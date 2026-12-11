@@ -1278,6 +1278,32 @@
    MODALS, DYNAMIC LINK ROWS & TOASTS
    ========================================================================== */
 
+.modal-box {
+    overflow: hidden;
+}
+
+.modal-header {
+    flex-shrink: 0;
+}
+
+.modal-box > form {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.modal-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.modal-footer {
+    flex-shrink: 0;
+}
+
 .modal-box.modal-box-lg {
     width: 680px;
 }
@@ -2194,6 +2220,11 @@ body:not(.auth-gate-active) #authLandingScreen {
     gap: 6px;
 }
 
+.fin-split-list {
+    max-height: 185px;
+    overflow-y: auto;
+}
+
 .fin-split-row,
 .fin-participant-row {
     display: flex;
@@ -2559,6 +2590,143 @@ body:not(.auth-gate-active) #authLandingScreen {
     font-size: 11px;
 }
 
+/* Etapa 4: Recibos e Aba Acertos (Pix + 3 Estágios) */
+.fin-receipt-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--color-border-subtle);
+    background: var(--color-surface);
+    flex-wrap: wrap;
+}
+
+.fin-receipt-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 11px;
+    color: var(--color-text);
+}
+
+.fin-receipt-preview-img {
+    display: block;
+    max-width: 100%;
+    max-height: 70vh;
+    margin: 0 auto;
+    border: 1px solid var(--color-border);
+    object-fit: contain;
+}
+
+.fin-badge.is-receipt {
+    cursor: pointer;
+    border-color: var(--color-border);
+    background: var(--color-bg);
+}
+
+.fin-badge.is-receipt:hover {
+    border-color: var(--color-highlight);
+    color: var(--color-highlight);
+}
+
+.fin-settlement-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.fin-settlement-card {
+    border: 1px solid var(--color-border);
+    background: var(--color-bg);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.fin-settlement-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.fin-settlement-main {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.fin-settlement-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--color-text);
+}
+
+.fin-settlement-amount {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--color-text);
+}
+
+.fin-settlement-origin {
+    font-size: 11px;
+    color: var(--color-muted);
+}
+
+.fin-settlement-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+}
+
+.fin-pix-copy-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    border: 1px solid var(--color-border-subtle);
+    background: var(--color-surface);
+}
+
+.fin-pix-code {
+    font-family: Consolas, monospace;
+    font-size: 11px;
+    color: var(--color-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.fin-stage-badge {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 2px 7px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text);
+}
+
+.fin-stage-badge.is-pending {
+    border-color: var(--color-highlight);
+    color: var(--color-highlight);
+    background: var(--color-bg);
+}
+
+.fin-stage-badge.is-confirmed {
+    border-color: #107C10;
+    color: #107C10;
+    background: rgba(16, 124, 16, 0.06);
+}
+
 /* ==========================================================================
    RESPONSIVENESS
    ========================================================================== */
@@ -2722,5 +2890,16 @@ body:not(.auth-gate-active) #authLandingScreen {
     }
     .settings-pix-row input {
         font-size: 16px;
+    }
+    .fin-settlement-top {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    .fin-settlement-actions {
+        width: 100%;
+        justify-content: flex-start;
+    }
+    .fin-pix-copy-box {
+        flex-wrap: wrap;
     }
 }

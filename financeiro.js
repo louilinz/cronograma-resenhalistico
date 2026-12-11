@@ -8,10 +8,15 @@
 
     let initialized = false;
     let selectedPeriodId = '';
-    let activeTab = 'expenses'; // 'expenses' | 'balances'
+    let activeTab = 'expenses'; // 'expenses' | 'balances' | 'settlements'
     let modalSplitDraft = new Map(); // participantId -> { checked: boolean, exactCents: number }
     let isMultiPayerMode = false;
     let modalPayersDraft = new Map(); // participantId -> { checked: boolean, amountCents: number }
+    let modalPeriodId = '';
+    let pendingReceiptBlob = null;
+    let pendingReceiptName = '';
+    let existingReceiptPath = '';
+    let removeExistingReceipt = false;
 
     function app() {
         return window.RezenhaApp;
@@ -311,14 +316,98 @@
         document.querySelectorAll('#finTabs .fin-tab').forEach(tab => {
             tab.classList.toggle('active', tab.dataset.finTab === activeTab);
         });
+        const kpiGrid = document.getElementById('finKpiGrid');
+        if (kpiGrid) kpiGrid.style.display = activeTab === 'settlements' ? 'none' : 'grid';
+
         document.getElementById('finTabExpenses').style.display = activeTab === 'expenses' ? 'block' : 'none';
         document.getElementById('finTabBalances').style.display = activeTab === 'balances' ? 'block' : 'none';
+        document.getElementById('finTabSettlements').style.display = activeTab === 'settlements' ? 'block' : 'none';
 
         if (activeTab === 'expenses') {
             renderExpensesList(expenses, members, activePeriod.id);
-        } else {
+        } else if (activeTab === 'balances') {
             renderBalancesTab(expenses, members, activePeriod);
+        } else {
+            renderSettlementsTab();
         }
+    }
+
+    function compressReceiptImage(file, maxSize = 1200, quality = 0.78) {
+        return new Promise((resolve, reject) => {
+            const img = new Image();
+            const url = URL.createObjectURL(file);
+            img.onload = () => {
+                URL.revokeObjectURL(url);
+                let w = img.width;
+                let h = img.height;
+                if (w > maxSize || h > maxSize) {
+                    if (w >= h) {
+                        h = Math.round((h * maxSize) / w);
+                        w = maxSize;
+                    } else {
+                        w = Math.round((w * maxSize) / h);
+                        h = maxSize;
+                    }
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, w, h);
+                canvas.toBlob((blob) => {
+                    if (blob) resolve(blob);
+                    else reject(new Error('Falha ao comprimir imagem.'));
+                }, 'image/jpeg', quality);
+            };
+            img.onerror = () => {
+                URL.revokeObjectURL(url);
+                reject(new Error('Imagem inválida.'));
+            };
+            img.src = url;
+        });
+    }
+
+    async function openReceiptPreviewByPath(path) {
+        if (!path || !syncApi() || typeof syncApi().getReceiptSignedUrl !== 'function') return;
+        const signedUrl = await syncApi().getReceiptSignedUrl(path);
+        if (!signedUrl) return;
+        document.getElementById('finReceiptViewImg').src = signedUrl;
+        app().openModal('finReceiptViewModal');
+    }
+
+    function copyPixText(pixKey) {
+        if (!pixKey) return;
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(pixKey)
+                .then(() => app().showToast('Chave Pix copiada!'))
+                .catch(() => {
+                    if (fallbackCopyText(pixKey)) app().showToast('Chave Pix copiada!');
+                });
+        } else if (fallbackCopyText(pixKey)) {
+            app().showToast('Chave Pix copiada!');
+        }
+    }
+
+    function getLivePixKey(member) {
+        if (!member) return '';
+        if (member.userId && syncApi() && typeof syncApi().getProfile === 'function') {
+            const prof = syncApi().getProfile(member.userId);
+            if (prof && typeof prof.pix_key === 'string') return prof.pix_key;
+        }
+        return member.pixKey || '';
+    }
+
+    function buildPeriodOriginSummary(period, expenses) {
+        const titles = [];
+        expenses.forEach(e => {
+            if (e.type !== 'settlement' && e.title && !titles.includes(e.title)) {
+                titles.push(e.title);
+            }
+        });
+        if (!titles.length) return period.title || 'Período';
+        const shown = titles.slice(0, 3).join(', ');
+        const extra = titles.length > 3 ? ` +${titles.length - 3}` : '';
+        return `${period.title}: ${shown}${extra}`.slice(0, 280);
     }
 
     function renderExpensesList(expenses, members, periodId) {
@@ -360,6 +449,10 @@
                 ? 'Transferência'
                 : `${(exp.splits || []).length}x ${exp.splitMode === 'exact' ? 'Exato' : 'Igual'}`;
 
+            const receiptBadgeHtml = exp.receiptPath
+                ? '<button type="button" class="fin-badge is-receipt" data-view-receipt="1">Recibo</button>'
+                : '';
+
             row.innerHTML = `
                 <div class="fin-expense-left">
                     <div class="fin-expense-date">${esc(formatShortDate(exp.date))}</div>
@@ -367,6 +460,7 @@
                         <div class="fin-expense-title-row">
                             <span class="fin-expense-title">${esc(exp.title)}</span>
                             ${badgeHtml}
+                            ${receiptBadgeHtml}
                         </div>
                         <div class="fin-expense-meta">${metaText}</div>
                     </div>
@@ -377,6 +471,14 @@
                 </div>
             `;
 
+            const recBtn = row.querySelector('[data-view-receipt]');
+            if (recBtn) {
+                recBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    openReceiptPreviewByPath(exp.receiptPath);
+                });
+            }
+
             row.addEventListener('click', () => openExpenseModal(exp.id));
             list.appendChild(row);
         });
@@ -384,12 +486,16 @@
 
     function computeAllBalances(expenses, members) {
         const map = new Map();
+        const memberById = new Map(members.map(m => [m.id, m]));
 
         const ensureEntry = (id) => {
             if (!id) return null;
             if (!map.has(id)) {
+                const mem = memberById.get(id);
                 map.set(id, {
                     id,
+                    userId: mem?.userId || null,
+                    pixKey: getLivePixKey(mem),
                     name: getMemberName(members, id),
                     paidCents: 0,
                     owedCents: 0,
@@ -440,12 +546,12 @@
     function computeMinimalTransfers(balances) {
         const debtors = balances
             .filter(b => b.netCents < 0)
-            .map(b => ({ id: b.id, name: b.name, amountCents: -b.netCents }))
+            .map(b => ({ id: b.id, userId: b.userId || null, pixKey: b.pixKey || '', name: b.name, amountCents: -b.netCents }))
             .sort((a, b) => b.amountCents - a.amountCents);
 
         const creditors = balances
             .filter(b => b.netCents > 0)
-            .map(b => ({ id: b.id, name: b.name, amountCents: b.netCents }))
+            .map(b => ({ id: b.id, userId: b.userId || null, pixKey: b.pixKey || '', name: b.name, amountCents: b.netCents }))
             .sort((a, b) => b.amountCents - a.amountCents);
 
         const transfers = [];
@@ -459,8 +565,11 @@
             if (transfer > 0) {
                 transfers.push({
                     fromId: d.id,
+                    fromUserId: d.userId,
                     fromName: d.name,
                     toId: c.id,
+                    toUserId: c.userId,
+                    toPixKey: c.pixKey,
                     toName: c.name,
                     amountCents: transfer
                 });
@@ -474,21 +583,23 @@
         return transfers;
     }
 
-    function registerQuickSettlement(transfer) {
-        if (!selectedPeriodId || !transfer || transfer.amountCents <= 0) return;
+    function registerQuickSettlement(transfer, periodIdOverride = null) {
+        const targetPeriodId = periodIdOverride || selectedPeriodId;
+        if (!targetPeriodId || !transfer || transfer.amountCents <= 0) return;
         const st = app().getState();
-        const entry = getPeriodParticipantsEntry(selectedPeriodId);
+        const entry = getPeriodParticipantsEntry(targetPeriodId);
         if (!entry.updatedAt) entry.updatedAt = Date.now();
 
         if (!Array.isArray(st.expenses)) st.expenses = [];
         st.expenses.push({
             id: app().uid('exp'),
-            resenhaId: selectedPeriodId,
+            resenhaId: targetPeriodId,
             type: 'settlement',
             title: 'Acerto',
             amountCents: transfer.amountCents,
             date: app().toDateStr(new Date()),
             paidBy: transfer.fromId,
+            payers: [{ participantId: transfer.fromId, amountCents: transfer.amountCents }],
             paidTo: transfer.toId,
             splitMode: 'equal',
             splits: [],
@@ -497,7 +608,82 @@
         });
 
         app().commitState();
-        app().showToast('Acerto registrado!');
+        app().showToast('Acerto confirmado!');
+    }
+
+    function findMatchingPendingAcerto(periodId, transfer) {
+        if (!transfer.fromUserId || !transfer.toUserId) return null;
+        const acertos = syncApi() && typeof syncApi().getAcertosPix === 'function'
+            ? syncApi().getAcertosPix()
+            : [];
+        return acertos.find(a =>
+            a.status === 'pending' &&
+            a.periodo_id === periodId &&
+            a.from_user_id === transfer.fromUserId &&
+            a.to_user_id === transfer.toUserId &&
+            Number(a.amount_cents) === Number(transfer.amountCents)
+        ) || null;
+    }
+
+    async function confirmReceiptForAcerto(acerto) {
+        if (!acerto || !syncApi() || typeof syncApi().confirmPixPayment !== 'function') return;
+        const settlementId = app().uid('exp');
+        const ok = await syncApi().confirmPixPayment(acerto.id, settlementId);
+        if (!ok) return;
+
+        const st = app().getState();
+        const members = mergeRoomMembersIntoPeriod(acerto.periodo_id, true);
+        const fromMem = members.find(m => m.userId === acerto.from_user_id);
+        const toMem = members.find(m => m.userId === acerto.to_user_id);
+        const fromId = fromMem ? fromMem.id : `part_u_${acerto.from_user_id}`;
+        const toId = toMem ? toMem.id : `part_u_${acerto.to_user_id}`;
+
+        if (!Array.isArray(st.expenses)) st.expenses = [];
+        st.expenses.push({
+            id: settlementId,
+            resenhaId: acerto.periodo_id,
+            type: 'settlement',
+            title: 'Acerto Pix',
+            amountCents: Number(acerto.amount_cents),
+            date: app().toDateStr(new Date()),
+            paidBy: fromId,
+            payers: [{ participantId: fromId, amountCents: Number(acerto.amount_cents) }],
+            paidTo: toId,
+            splitMode: 'equal',
+            splits: [],
+            activityId: '',
+            updatedAt: Date.now()
+        });
+
+        app().commitState();
+        app().showToast('Recebimento confirmado!');
+    }
+
+    async function handleTransferStageAction(transfer, periodId, originSummary) {
+        const cur = syncApi() && typeof syncApi().getCurrentUser === 'function'
+            ? syncApi().getCurrentUser()
+            : null;
+
+        if (cur && transfer.toUserId && cur.id === transfer.toUserId) {
+            registerQuickSettlement(transfer, periodId);
+            return;
+        }
+
+        if (cur && transfer.fromUserId && transfer.toUserId && syncApi() && typeof syncApi().reportPixPayment === 'function') {
+            const created = await syncApi().reportPixPayment({
+                periodoId: periodId,
+                fromUserId: transfer.fromUserId,
+                toUserId: transfer.toUserId,
+                amountCents: transfer.amountCents,
+                originSummary
+            });
+            if (created) {
+                app().showToast(`Pagamento informado! Aguardando ${transfer.toName} confirmar.`);
+            }
+            return;
+        }
+
+        registerQuickSettlement(transfer, periodId);
     }
 
     function fallbackCopyText(text) {
@@ -638,10 +824,38 @@
         } else {
             const tList = document.createElement('div');
             tList.className = 'fin-transfer-list';
+            const curUser = syncApi() && typeof syncApi().getCurrentUser === 'function' ? syncApi().getCurrentUser() : null;
+            const originSummary = buildPeriodOriginSummary(activePeriod, expenses);
 
             transfers.forEach(t => {
+                const pending = findMatchingPendingAcerto(activePeriod.id, t);
+                const isRecipient = Boolean(curUser && t.toUserId === curUser.id);
+                const isPayer = Boolean(curUser && t.fromUserId === curUser.id);
+
                 const row = document.createElement('div');
                 row.className = 'fin-transfer-row';
+
+                let actionsHtml = '';
+                if (pending) {
+                    if (isRecipient) {
+                        actionsHtml = `
+                            <span class="fin-stage-badge is-pending">Aguardando confirmação</span>
+                            <button type="button" class="btn-dynamics btn-dynamics-primary btn-dynamics-sm" data-t-act="confirm-receipt">Confirmar Recebimento</button>
+                            <button type="button" class="btn-dynamics btn-dynamics-sm" data-t-act="cancel-pending">Recusar</button>
+                        `;
+                    } else if (isPayer) {
+                        actionsHtml = `
+                            <span class="fin-stage-badge is-pending">Aguardando ${esc(t.toName)}</span>
+                            <button type="button" class="btn-dynamics btn-dynamics-sm" data-t-act="cancel-pending">Cancelar</button>
+                        `;
+                    } else {
+                        actionsHtml = `<span class="fin-stage-badge is-pending">Aguardando ${esc(t.toName)}</span>`;
+                    }
+                } else {
+                    const btnLabel = isRecipient ? 'Confirmar Recebimento' : 'Informar Pagamento';
+                    actionsHtml = `<button type="button" class="btn-dynamics btn-dynamics-primary btn-dynamics-sm" data-t-act="stage1">${btnLabel}</button>`;
+                }
+
                 row.innerHTML = `
                     <div class="fin-transfer-route">
                         <strong>${esc(t.fromName)}</strong>
@@ -650,10 +864,22 @@
                     </div>
                     <div class="fin-transfer-right">
                         <span class="fin-transfer-amount">${formatBRL(t.amountCents)}</span>
-                        <button type="button" class="btn-dynamics btn-dynamics-primary btn-dynamics-sm">Quitar</button>
+                        ${actionsHtml}
                     </div>
                 `;
-                row.querySelector('button').addEventListener('click', () => registerQuickSettlement(t));
+
+                const s1Btn = row.querySelector('[data-t-act="stage1"]');
+                if (s1Btn) {
+                    s1Btn.addEventListener('click', () => handleTransferStageAction(t, activePeriod.id, originSummary));
+                }
+                const confBtn = row.querySelector('[data-t-act="confirm-receipt"]');
+                if (confBtn && pending) {
+                    confBtn.addEventListener('click', () => confirmReceiptForAcerto(pending));
+                }
+                const cancelBtn = row.querySelector('[data-t-act="cancel-pending"]');
+                if (cancelBtn && pending) {
+                    cancelBtn.addEventListener('click', () => syncApi().cancelPixPayment(pending.id));
+                }
                 tList.appendChild(row);
             });
 
@@ -662,6 +888,193 @@
 
         stack.appendChild(balancesBox);
         stack.appendChild(transfersBox);
+        container.appendChild(stack);
+    }
+
+    function renderSettlementsTab() {
+        const container = document.getElementById('finSettlementsContainer');
+        const esc = app().escapeHtml;
+        const st = app().getState();
+        const periods = getSortedPeriods();
+        const curUser = syncApi() && typeof syncApi().getCurrentUser === 'function' ? syncApi().getCurrentUser() : null;
+        const myUid = curUser ? curUser.id : null;
+        const acertos = syncApi() && typeof syncApi().getAcertosPix === 'function' ? syncApi().getAcertosPix() : [];
+
+        container.innerHTML = '';
+        const stack = document.createElement('div');
+        stack.className = 'fin-balances-stack';
+
+        // Coleta todas as transferências pendentes em todos os períodos
+        const myDebts = [];
+        const myReceivables = [];
+
+        periods.forEach(p => {
+            const pExpenses = (st.expenses || []).filter(e => e.resenhaId === p.id);
+            if (!pExpenses.length) return;
+            const members = mergeRoomMembersIntoPeriod(p.id, false);
+            const myPartId = findMyParticipantId(members);
+            const balances = computeAllBalances(pExpenses, members);
+            const transfers = computeMinimalTransfers(balances);
+            const originSummary = buildPeriodOriginSummary(p, pExpenses);
+
+            transfers.forEach(t => {
+                const isMineToPay = myUid ? (t.fromUserId === myUid) : (t.fromId === myPartId);
+                const isMineToReceive = myUid ? (t.toUserId === myUid) : (t.toId === myPartId);
+                if (isMineToPay) myDebts.push({ period: p, transfer: t, originSummary });
+                else if (isMineToReceive) myReceivables.push({ period: p, transfer: t, originSummary });
+            });
+        });
+
+        // 1. Aguardando sua confirmação (como recebedor)
+        const pendingToConfirm = myUid
+            ? acertos.filter(a => a.status === 'pending' && a.to_user_id === myUid)
+            : [];
+
+        if (pendingToConfirm.length) {
+            const box = document.createElement('div');
+            box.className = 'dashboard-box';
+            box.innerHTML = `
+                <div class="dashboard-box-header">
+                    <span>Aguardando sua confirmação</span>
+                    <span class="fin-header-badge">${pendingToConfirm.length}</span>
+                </div>
+                <div class="dashboard-box-body"><div class="fin-settlement-list"></div></div>
+            `;
+            const listEl = box.querySelector('.fin-settlement-list');
+
+            pendingToConfirm.forEach(a => {
+                const prof = syncApi()?.getProfile?.(a.from_user_id);
+                const fromName = prof?.display_name || prof?.email || 'Participante';
+                const card = document.createElement('div');
+                card.className = 'fin-settlement-card';
+                card.innerHTML = `
+                    <div class="fin-settlement-top">
+                        <div class="fin-settlement-main">
+                            <div class="fin-settlement-title">${esc(fromName)} &rarr; Você</div>
+                            <div class="fin-settlement-amount">${formatBRL(a.amount_cents)}</div>
+                            <div class="fin-settlement-origin">Origem: ${esc(a.origin_summary || 'Período')}</div>
+                        </div>
+                        <div class="fin-settlement-actions">
+                            <button type="button" class="btn-dynamics btn-dynamics-primary btn-dynamics-sm" data-s-act="confirm">Confirmar Recebimento</button>
+                            <button type="button" class="btn-dynamics btn-dynamics-sm" data-s-act="reject">Recusar</button>
+                        </div>
+                    </div>
+                `;
+                card.querySelector('[data-s-act="confirm"]').addEventListener('click', () => confirmReceiptForAcerto(a));
+                card.querySelector('[data-s-act="reject"]').addEventListener('click', () => syncApi().cancelPixPayment(a.id));
+                listEl.appendChild(card);
+            });
+            stack.appendChild(box);
+        }
+
+        // 2. O que você deve (consolidado)
+        const debtsBox = document.createElement('div');
+        debtsBox.className = 'dashboard-box';
+        debtsBox.innerHTML = `
+            <div class="dashboard-box-header">
+                <span>O que você deve</span>
+                <span class="fin-header-badge">${myDebts.length}</span>
+            </div>
+            <div class="dashboard-box-body"></div>
+        `;
+        const debtsBody = debtsBox.querySelector('.dashboard-box-body');
+        if (!myDebts.length) {
+            debtsBody.innerHTML = '<div class="fin-settled-banner">Você não tem pagamentos pendentes.</div>';
+        } else {
+            const listEl = document.createElement('div');
+            listEl.className = 'fin-settlement-list';
+
+            myDebts.forEach(({ period, transfer, originSummary }) => {
+                const pending = findMatchingPendingAcerto(period.id, transfer);
+                const pixKey = transfer.toPixKey || '';
+                const card = document.createElement('div');
+                card.className = 'fin-settlement-card';
+
+                const actionHtml = pending
+                    ? `<span class="fin-stage-badge is-pending">Aguardando confirmação</span>
+                       <button type="button" class="btn-dynamics btn-dynamics-sm" data-d-act="cancel">Cancelar</button>`
+                    : `<button type="button" class="btn-dynamics btn-dynamics-primary btn-dynamics-sm" data-d-act="pay">Confirmar Pagamento</button>`;
+
+                const pixHtml = pixKey
+                    ? `<div class="fin-pix-copy-box">
+                           <span class="fin-pix-code">${esc(pixKey)}</span>
+                           <button type="button" class="btn-dynamics btn-dynamics-sm" data-d-act="copy-pix">Copiar Pix</button>
+                       </div>`
+                    : `<div class="fin-pix-copy-box">
+                           <span class="fin-pix-code" style="color:var(--color-muted);">Chave Pix não cadastrada por ${esc(transfer.toName)}</span>
+                       </div>`;
+
+                card.innerHTML = `
+                    <div class="fin-settlement-top">
+                        <div class="fin-settlement-main">
+                            <div class="fin-settlement-title">${esc(transfer.toName)}</div>
+                            <div class="fin-settlement-amount">${formatBRL(transfer.amountCents)}</div>
+                            <div class="fin-settlement-origin">Origem: ${esc(originSummary)}</div>
+                        </div>
+                        <div class="fin-settlement-actions">${actionHtml}</div>
+                    </div>
+                    ${pixHtml}
+                `;
+
+                const payBtn = card.querySelector('[data-d-act="pay"]');
+                if (payBtn) {
+                    payBtn.addEventListener('click', () => handleTransferStageAction(transfer, period.id, originSummary));
+                }
+                const cancelBtn = card.querySelector('[data-d-act="cancel"]');
+                if (cancelBtn && pending) {
+                    cancelBtn.addEventListener('click', () => syncApi().cancelPixPayment(pending.id));
+                }
+                const copyBtn = card.querySelector('[data-d-act="copy-pix"]');
+                if (copyBtn) {
+                    copyBtn.addEventListener('click', () => copyPixText(pixKey));
+                }
+
+                listEl.appendChild(card);
+            });
+
+            debtsBody.appendChild(listEl);
+        }
+        stack.appendChild(debtsBox);
+
+        // 3. O que têm para te pagar
+        if (myReceivables.length) {
+            const recBox = document.createElement('div');
+            recBox.className = 'dashboard-box';
+            recBox.innerHTML = `
+                <div class="dashboard-box-header">
+                    <span>A receber</span>
+                    <span class="fin-header-badge">${myReceivables.length}</span>
+                </div>
+                <div class="dashboard-box-body"><div class="fin-settlement-list"></div></div>
+            `;
+            const recList = recBox.querySelector('.fin-settlement-list');
+
+            myReceivables.forEach(({ period, transfer, originSummary }) => {
+                const pending = findMatchingPendingAcerto(period.id, transfer);
+                const card = document.createElement('div');
+                card.className = 'fin-settlement-card';
+                card.innerHTML = `
+                    <div class="fin-settlement-top">
+                        <div class="fin-settlement-main">
+                            <div class="fin-settlement-title">${esc(transfer.fromName)}</div>
+                            <div class="fin-settlement-amount">${formatBRL(transfer.amountCents)}</div>
+                            <div class="fin-settlement-origin">Origem: ${esc(originSummary)}</div>
+                        </div>
+                        <div class="fin-settlement-actions">
+                            ${pending ? '<span class="fin-stage-badge is-pending">Informado</span>' : ''}
+                            <button type="button" class="btn-dynamics btn-dynamics-primary btn-dynamics-sm" data-r-act="confirm">Confirmar Recebimento</button>
+                        </div>
+                    </div>
+                `;
+                card.querySelector('[data-r-act="confirm"]').addEventListener('click', () => {
+                    if (pending) confirmReceiptForAcerto(pending);
+                    else registerQuickSettlement(transfer, period.id);
+                });
+                recList.appendChild(card);
+            });
+            stack.appendChild(recBox);
+        }
+
         container.appendChild(stack);
     }
 
@@ -951,30 +1364,36 @@
         }
     }
 
-    function openExpenseModal(expenseId = null) {
-        if (!selectedPeriodId) return;
+    function updateReceiptUi() {
+        const metaEl = document.getElementById('finReceiptMeta');
+        const nameEl = document.getElementById('finReceiptFileName');
+        const attachBtn = document.getElementById('btnFinAttachReceipt');
+        if (!metaEl || !nameEl || !attachBtn) return;
+
+        if (pendingReceiptBlob) {
+            metaEl.style.display = 'flex';
+            nameEl.textContent = pendingReceiptName || 'recibo.jpg';
+            attachBtn.textContent = 'Trocar Recibo';
+        } else if (existingReceiptPath && !removeExistingReceipt) {
+            metaEl.style.display = 'flex';
+            nameEl.textContent = 'Recibo anexado';
+            attachBtn.textContent = 'Trocar Recibo';
+        } else {
+            metaEl.style.display = 'none';
+            nameEl.textContent = '';
+            attachBtn.textContent = '+ Anexar Recibo';
+        }
+    }
+
+    function populateExpenseModalForPeriod(periodId, existing = null) {
+        modalPeriodId = periodId;
         const st = app().getState();
-        const existing = expenseId ? (st.expenses || []).find(e => e.id === expenseId) : null;
-        const members = getExpenseEligibleMembers(selectedPeriodId, existing);
-        const period = (st.resenhas || []).find(r => r.id === selectedPeriodId);
+        const members = getExpenseEligibleMembers(modalPeriodId, existing);
 
-        document.getElementById('finExpenseModalTitle').textContent = existing ? 'Editar Despesa' : 'Nova Despesa';
-        document.getElementById('finExpenseId').value = existing ? existing.id : '';
-        document.getElementById('btnDeleteFinExpense').style.display = existing ? 'inline-flex' : 'none';
-
-        document.getElementById('finExpenseType').value = existing ? (existing.type || 'expense') : 'expense';
-        document.getElementById('finExpenseTitle').value = existing ? existing.title : '';
-        document.getElementById('finExpenseAmount').value = existing ? formatInputVal(existing.amountCents) : '';
-
-        const defaultDate = period && period.startDateTime
-            ? period.startDateTime.slice(0, 10)
-            : app().toDateStr(new Date());
-        document.getElementById('finExpenseDate').value = existing ? (existing.date || defaultDate) : defaultDate;
-
-        // Preenche selects Pago por & Para
+        // Preenche selects Pago por (começa indefinido em nova despesa) & Para
         const paidBySel = document.getElementById('finExpensePaidBy');
         const paidToSel = document.getElementById('finExpensePaidTo');
-        paidBySel.innerHTML = '';
+        paidBySel.innerHTML = '<option value="">Selecionar...</option>';
         paidToSel.innerHTML = '';
         members.forEach(m => {
             const o1 = document.createElement('option');
@@ -988,8 +1407,7 @@
             paidToSel.appendChild(o2);
         });
 
-        const myId = findMyParticipantId(members);
-        paidBySel.value = existing ? existing.paidBy : (myId || (members[0]?.id || ''));
+        paidBySel.value = existing ? (existing.paidBy || '') : '';
         if (existing && existing.paidTo) {
             paidToSel.value = existing.paidTo;
         } else {
@@ -1001,7 +1419,7 @@
         const actSel = document.getElementById('finExpenseActivityId');
         actSel.innerHTML = '<option value="">Nenhuma</option>';
         (st.ideas || [])
-            .filter(i => i.resenhaId === selectedPeriodId)
+            .filter(i => i.resenhaId === modalPeriodId)
             .forEach(i => {
                 const opt = document.createElement('option');
                 opt.value = i.id;
@@ -1020,7 +1438,7 @@
                 const amt = existingPayersMap.get(m.id) || 0;
                 modalPayersDraft.set(m.id, { checked: amt > 0, amountCents: amt });
             } else {
-                const isSel = m.id === paidBySel.value;
+                const isSel = Boolean(paidBySel.value && m.id === paidBySel.value);
                 modalPayersDraft.set(m.id, { checked: isSel, amountCents: isSel && existing ? (Number(existing.amountCents) || 0) : 0 });
             }
         });
@@ -1045,17 +1463,59 @@
         toggleExpenseModalTypeFields();
         renderMultiPayersRows(members);
         renderSplitRows(members);
+    }
+
+    function openExpenseModal(expenseId = null) {
+        if (!selectedPeriodId) return;
+        const st = app().getState();
+        const existing = expenseId ? (st.expenses || []).find(e => e.id === expenseId) : null;
+        const targetPeriodId = existing ? existing.resenhaId : selectedPeriodId;
+        const periods = getSortedPeriods();
+        const period = periods.find(r => r.id === targetPeriodId) || periods[0];
+
+        document.getElementById('finExpenseModalTitle').textContent = existing ? 'Editar Despesa' : 'Nova Despesa';
+        document.getElementById('finExpenseId').value = existing ? existing.id : '';
+        document.getElementById('btnDeleteFinExpense').style.display = existing ? 'inline-flex' : 'none';
+
+        document.getElementById('finExpenseType').value = existing ? (existing.type || 'expense') : 'expense';
+        document.getElementById('finExpenseTitle').value = existing ? existing.title : '';
+        document.getElementById('finExpenseAmount').value = existing ? formatInputVal(existing.amountCents) : '';
+
+        const defaultDate = period && period.startDateTime
+            ? period.startDateTime.slice(0, 10)
+            : app().toDateStr(new Date());
+        document.getElementById('finExpenseDate').value = existing ? (existing.date || defaultDate) : defaultDate;
+
+        const periodSel = document.getElementById('finExpensePeriodId');
+        periodSel.innerHTML = '';
+        periods.forEach(p => {
+            const opt = document.createElement('option');
+            opt.value = p.id;
+            opt.textContent = p.title;
+            if (p.id === targetPeriodId) opt.selected = true;
+            periodSel.appendChild(opt);
+        });
+
+        pendingReceiptBlob = null;
+        pendingReceiptName = '';
+        existingReceiptPath = existing?.receiptPath || '';
+        removeExistingReceipt = false;
+        document.getElementById('finReceiptInput').value = '';
+        updateReceiptUi();
+
+        populateExpenseModalForPeriod(targetPeriodId, existing);
         app().openModal('finExpenseModal');
     }
 
-    function handleSaveExpense(e) {
+    async function handleSaveExpense(e) {
         e.preventDefault();
-        if (!selectedPeriodId) return;
+        const targetPeriodId = modalPeriodId || selectedPeriodId;
+        if (!targetPeriodId) return;
 
         const st = app().getState();
         const id = document.getElementById('finExpenseId').value || app().uid('exp');
         const existing = (st.expenses || []).find(x => x.id === id);
-        const members = getExpenseEligibleMembers(selectedPeriodId, existing);
+        const members = getExpenseEligibleMembers(targetPeriodId, existing);
 
         const type = document.getElementById('finExpenseType').value === 'settlement' ? 'settlement' : 'expense';
         const title = document.getElementById('finExpenseTitle').value.trim();
@@ -1126,13 +1586,27 @@
             }
         }
 
+        // Upload / remoção de recibo no Storage
+        let receiptPath = existingReceiptPath || '';
+        if (removeExistingReceipt && existingReceiptPath) {
+            syncApi()?.deleteReceiptImage?.(existingReceiptPath);
+            receiptPath = '';
+        }
+        if (pendingReceiptBlob) {
+            if (existingReceiptPath && !removeExistingReceipt) {
+                syncApi()?.deleteReceiptImage?.(existingReceiptPath);
+            }
+            const uploadedPath = await syncApi()?.uploadReceiptImage?.(targetPeriodId, id, pendingReceiptBlob);
+            if (uploadedPath) receiptPath = uploadedPath;
+        }
+
         // Garante que participantes do período sejam persistidos no state antes de salvar
-        const entry = getPeriodParticipantsEntry(selectedPeriodId);
+        const entry = getPeriodParticipantsEntry(targetPeriodId);
         if (!entry.updatedAt) entry.updatedAt = Date.now();
 
         const record = {
             id,
-            resenhaId: selectedPeriodId,
+            resenhaId: targetPeriodId,
             type,
             title,
             amountCents,
@@ -1143,6 +1617,7 @@
             splitMode,
             splits,
             activityId,
+            receiptPath,
             updatedAt: Date.now()
         };
 
@@ -1151,6 +1626,7 @@
         if (idx >= 0) st.expenses[idx] = record;
         else st.expenses.push(record);
 
+        selectedPeriodId = targetPeriodId;
         app().closeAllModals();
         app().commitState();
         app().showToast(`"${record.title}" salvo!`);
@@ -1160,6 +1636,10 @@
         const id = document.getElementById('finExpenseId').value;
         if (!id) return;
         const st = app().getState();
+        const existing = (st.expenses || []).find(e => e.id === id);
+        if (existing?.receiptPath) {
+            syncApi()?.deleteReceiptImage?.(existing.receiptPath);
+        }
         st.deletedIds[id] = Date.now();
         st.expenses = (st.expenses || []).filter(e => e.id !== id);
         app().closeAllModals();
@@ -1187,23 +1667,72 @@
 
         document.querySelectorAll('#finTabs .fin-tab').forEach(btn => {
             btn.addEventListener('click', () => {
-                activeTab = btn.dataset.finTab === 'balances' ? 'balances' : 'expenses';
+                const t = btn.dataset.finTab;
+                activeTab = (t === 'balances' || t === 'settlements') ? t : 'expenses';
                 render();
             });
+        });
+
+        document.getElementById('finExpensePeriodId').addEventListener('change', (e) => {
+            const nextPid = e.target.value;
+            if (!nextPid) return;
+            const id = document.getElementById('finExpenseId').value;
+            const st = app().getState();
+            const existing = id ? (st.expenses || []).find(x => x.id === id) : null;
+            populateExpenseModalForPeriod(nextPid, existing);
+        });
+
+        document.getElementById('btnFinAttachReceipt').addEventListener('click', () => {
+            document.getElementById('finReceiptInput').click();
+        });
+
+        document.getElementById('finReceiptInput').addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            try {
+                pendingReceiptBlob = await compressReceiptImage(file);
+                pendingReceiptName = file.name || 'recibo.jpg';
+                removeExistingReceipt = false;
+                updateReceiptUi();
+            } catch (err) {
+                app().showToast('Não foi possível processar a imagem.');
+            }
+            e.target.value = '';
+        });
+
+        document.getElementById('btnFinViewReceipt').addEventListener('click', () => {
+            if (pendingReceiptBlob) {
+                const objUrl = URL.createObjectURL(pendingReceiptBlob);
+                document.getElementById('finReceiptViewImg').src = objUrl;
+                app().openModal('finReceiptViewModal');
+            } else if (existingReceiptPath && !removeExistingReceipt) {
+                openReceiptPreviewByPath(existingReceiptPath);
+            }
+        });
+
+        document.getElementById('btnFinRemoveReceipt').addEventListener('click', () => {
+            if (pendingReceiptBlob) {
+                pendingReceiptBlob = null;
+                pendingReceiptName = '';
+            } else if (existingReceiptPath) {
+                removeExistingReceipt = true;
+            }
+            updateReceiptUi();
         });
 
         document.getElementById('finExpenseType').addEventListener('change', toggleExpenseModalTypeFields);
 
         const getModalMembers = () => {
-            if (!selectedPeriodId) return [];
+            const pid = modalPeriodId || selectedPeriodId;
+            if (!pid) return [];
             const id = document.getElementById('finExpenseId').value;
             const st = app().getState();
             const existing = id ? (st.expenses || []).find(e => e.id === id) : null;
-            return getExpenseEligibleMembers(selectedPeriodId, existing);
+            return getExpenseEligibleMembers(pid, existing);
         };
 
         const refreshSplitFromModal = () => {
-            if (!selectedPeriodId) return;
+            if (!(modalPeriodId || selectedPeriodId)) return;
             const members = getModalMembers();
             renderSplitRows(members);
             if (isMultiPayerMode) {
@@ -1212,7 +1741,7 @@
         };
 
         document.getElementById('btnFinToggleMultiPayer').addEventListener('click', () => {
-            if (!selectedPeriodId) return;
+            if (!(modalPeriodId || selectedPeriodId)) return;
             const members = getModalMembers();
             isMultiPayerMode = !isMultiPayerMode;
             if (isMultiPayerMode) {

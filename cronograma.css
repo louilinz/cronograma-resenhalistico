@@ -2281,6 +2281,174 @@ body:not(.auth-gate-active) #authLandingScreen {
     border-color: var(--color-highlight);
 }
 
+.fin-balances-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.fin-header-btn {
+    background: var(--color-bg);
+    color: var(--color-text);
+    border-color: var(--color-bg);
+    padding: 3px 10px;
+    font-size: 10px;
+}
+
+.fin-header-btn:hover {
+    background: var(--color-surface);
+    color: var(--color-text);
+}
+
+.fin-header-badge {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 2px 6px;
+    border: 1px solid #FFFFFF;
+}
+
+.fin-balance-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.fin-balance-row {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--color-hover);
+}
+
+.fin-balance-row:last-child {
+    padding-bottom: 0;
+    border-bottom: none;
+}
+
+.fin-balance-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.fin-balance-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--color-text);
+}
+
+.fin-balance-val {
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.fin-balance-val.is-positive {
+    color: #107C10;
+}
+
+.fin-balance-val.is-negative {
+    color: var(--color-danger);
+}
+
+.fin-balance-val.is-zero {
+    color: var(--color-muted);
+}
+
+.fin-balance-track {
+    position: relative;
+    height: 8px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-subtle);
+    overflow: hidden;
+}
+
+.fin-balance-track::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--color-border);
+    z-index: 2;
+}
+
+.fin-balance-bar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+}
+
+.fin-balance-bar.is-positive {
+    left: 50%;
+    background: #107C10;
+}
+
+.fin-balance-bar.is-negative {
+    right: 50%;
+    background: var(--color-danger);
+}
+
+.fin-balance-sub {
+    font-size: 11px;
+    color: var(--color-muted);
+}
+
+.fin-transfer-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.fin-transfer-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg);
+}
+
+.fin-transfer-route {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: var(--color-text);
+}
+
+.fin-transfer-arrow {
+    color: var(--color-highlight);
+    font-weight: 700;
+}
+
+.fin-transfer-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.fin-transfer-amount {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--color-text);
+}
+
+.fin-settled-banner {
+    padding: 10px 12px;
+    border: 1px solid #107C10;
+    background: rgba(16, 124, 16, 0.06);
+    color: #107C10;
+    font-size: 12px;
+    font-weight: 700;
+}
+
 /* ==========================================================================
    RESPONSIVENESS
    ========================================================================== */
@@ -2432,5 +2600,14 @@ body:not(.auth-gate-active) #authLandingScreen {
     .fin-participant-add-row input,
     .fin-split-exact-input {
         font-size: 16px;
+    }
+    .fin-transfer-row {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+    }
+    .fin-transfer-right {
+        width: 100%;
+        justify-content: space-between;
     }
 }

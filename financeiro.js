@@ -1,6 +1,6 @@
 /* ==========================================================================
    REƧENHA — MÓDULO FINANCEIRO (ESTILO TRICOUNT / DYNAMICS UI)
-   Parte 1: Participantes por Período + CRUD de Despesas/Acertos (Igual/Exato)
+   Participantes por Período, CRUD de Despesas/Acertos, Saldos e Quem Paga Quem
    ========================================================================== */
 
 (function () {
@@ -273,7 +273,7 @@
         if (activeTab === 'expenses') {
             renderExpensesList(expenses, members, activePeriod.id);
         } else {
-            renderBalancesPlaceholder();
+            renderBalancesTab(expenses, members, activePeriod);
         }
     }
 
@@ -337,13 +337,285 @@
         });
     }
 
-    function renderBalancesPlaceholder() {
+    function computeAllBalances(expenses, members) {
+        const map = new Map();
+
+        const ensureEntry = (id) => {
+            if (!id) return null;
+            if (!map.has(id)) {
+                map.set(id, {
+                    id,
+                    name: getMemberName(members, id),
+                    paidCents: 0,
+                    owedCents: 0,
+                    netCents: 0
+                });
+            }
+            return map.get(id);
+        };
+
+        members.forEach(m => {
+            if (m.active !== false) ensureEntry(m.id);
+        });
+
+        expenses.forEach(exp => {
+            const amt = Number(exp.amountCents) || 0;
+            if (exp.type === 'settlement') {
+                const from = ensureEntry(exp.paidBy);
+                const to = ensureEntry(exp.paidTo);
+                if (from) from.netCents += amt;
+                if (to) to.netCents -= amt;
+                return;
+            }
+
+            const payer = ensureEntry(exp.paidBy);
+            if (payer) {
+                payer.paidCents += amt;
+                payer.netCents += amt;
+            }
+
+            (exp.splits || []).forEach(s => {
+                const share = Number(s.amountCents) || 0;
+                const debtor = ensureEntry(s.participantId);
+                if (debtor) {
+                    debtor.owedCents += share;
+                    debtor.netCents -= share;
+                }
+            });
+        });
+
+        return Array.from(map.values()).sort((a, b) => {
+            if (b.netCents !== a.netCents) return b.netCents - a.netCents;
+            return a.name.localeCompare(b.name);
+        });
+    }
+
+    function computeMinimalTransfers(balances) {
+        const debtors = balances
+            .filter(b => b.netCents < 0)
+            .map(b => ({ id: b.id, name: b.name, amountCents: -b.netCents }))
+            .sort((a, b) => b.amountCents - a.amountCents);
+
+        const creditors = balances
+            .filter(b => b.netCents > 0)
+            .map(b => ({ id: b.id, name: b.name, amountCents: b.netCents }))
+            .sort((a, b) => b.amountCents - a.amountCents);
+
+        const transfers = [];
+        let di = 0;
+        let ci = 0;
+
+        while (di < debtors.length && ci < creditors.length) {
+            const d = debtors[di];
+            const c = creditors[ci];
+            const transfer = Math.min(d.amountCents, c.amountCents);
+            if (transfer > 0) {
+                transfers.push({
+                    fromId: d.id,
+                    fromName: d.name,
+                    toId: c.id,
+                    toName: c.name,
+                    amountCents: transfer
+                });
+            }
+            d.amountCents -= transfer;
+            c.amountCents -= transfer;
+            if (d.amountCents <= 0) di += 1;
+            if (c.amountCents <= 0) ci += 1;
+        }
+
+        return transfers;
+    }
+
+    function registerQuickSettlement(transfer) {
+        if (!selectedPeriodId || !transfer || transfer.amountCents <= 0) return;
+        const st = app().getState();
+        const entry = getPeriodParticipantsEntry(selectedPeriodId);
+        if (!entry.updatedAt) entry.updatedAt = Date.now();
+
+        if (!Array.isArray(st.expenses)) st.expenses = [];
+        st.expenses.push({
+            id: app().uid('exp'),
+            resenhaId: selectedPeriodId,
+            type: 'settlement',
+            title: 'Acerto',
+            amountCents: transfer.amountCents,
+            date: app().toDateStr(new Date()),
+            paidBy: transfer.fromId,
+            paidTo: transfer.toId,
+            splitMode: 'equal',
+            splits: [],
+            activityId: '',
+            updatedAt: Date.now()
+        });
+
+        app().commitState();
+        app().showToast('Acerto registrado!');
+    }
+
+    function fallbackCopyText(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        let ok = false;
+        try {
+            ok = document.execCommand('copy');
+        } catch (_) {
+            ok = false;
+        }
+        ta.remove();
+        return ok;
+    }
+
+    function copySummaryToClipboard(activePeriod, expenses, balances, transfers) {
+        const regularExpenses = expenses.filter(e => e.type !== 'settlement');
+        const expenseCount = regularExpenses.length;
+        const totalCents = regularExpenses.reduce((acc, e) => acc + (Number(e.amountCents) || 0), 0);
+
+        const lines = [
+            `*REƧENHA — ${activePeriod.title}*`,
+            `Total: ${formatBRL(totalCents)} (${expenseCount} ${expenseCount === 1 ? 'despesa' : 'despesas'})`,
+            '',
+            '*Saldos:*'
+        ];
+
+        balances.forEach(b => {
+            const valStr = b.netCents > 0
+                ? `+${formatBRL(b.netCents)}`
+                : formatBRL(b.netCents);
+            lines.push(`• ${b.name}: ${valStr}`);
+        });
+
+        lines.push('', '*Quem paga quem:*');
+        if (!transfers.length) {
+            lines.push('Contas quitadas!');
+        } else {
+            transfers.forEach(t => {
+                lines.push(`• ${t.fromName} → ${t.toName}: ${formatBRL(t.amountCents)}`);
+            });
+        }
+
+        const text = lines.join('\n');
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(text)
+                .then(() => app().showToast('Resumo copiado!'))
+                .catch(() => {
+                    if (fallbackCopyText(text)) app().showToast('Resumo copiado!');
+                    else app().showToast('Não foi possível copiar automaticamente.');
+                });
+        } else if (fallbackCopyText(text)) {
+            app().showToast('Resumo copiado!');
+        } else {
+            app().showToast('Não foi possível copiar automaticamente.');
+        }
+    }
+
+    function renderBalancesTab(expenses, members, activePeriod) {
         const container = document.getElementById('finBalancesContainer');
-        container.innerHTML = `
-            <div class="fin-empty-state">
-                <p>Cálculo de saldos e sugestão de acertos (Quem paga quem) serão ativados na Parte 2.</p>
+        const esc = app().escapeHtml;
+
+        if (!expenses.length) {
+            container.innerHTML = '<div class="fin-empty-state"><p>Nenhuma despesa lançada neste período.</p></div>';
+            return;
+        }
+
+        const balances = computeAllBalances(expenses, members);
+        const transfers = computeMinimalTransfers(balances);
+        const maxAbs = Math.max(1, ...balances.map(b => Math.abs(b.netCents)));
+
+        container.innerHTML = '';
+        const stack = document.createElement('div');
+        stack.className = 'fin-balances-stack';
+
+        // 1. Cartão de Saldos por Participante
+        const balancesBox = document.createElement('div');
+        balancesBox.className = 'dashboard-box';
+        balancesBox.innerHTML = `
+            <div class="dashboard-box-header">
+                <span>Saldos</span>
+                <button type="button" class="btn-dynamics btn-dynamics-sm fin-header-btn" data-fin-copy="1">Copiar Resumo</button>
+            </div>
+            <div class="dashboard-box-body">
+                <div class="fin-balance-list"></div>
             </div>
         `;
+
+        balancesBox.querySelector('[data-fin-copy]').addEventListener('click', () => {
+            copySummaryToClipboard(activePeriod, expenses, balances, transfers);
+        });
+
+        const balList = balancesBox.querySelector('.fin-balance-list');
+        balances.forEach(b => {
+            const pct = Math.min(50, Math.round((Math.abs(b.netCents) / maxAbs) * 50));
+            const statusCls = b.netCents > 0 ? 'is-positive' : (b.netCents < 0 ? 'is-negative' : 'is-zero');
+            const valText = (b.netCents > 0 ? '+' : '') + formatBRL(b.netCents);
+            const barHtml = b.netCents !== 0
+                ? `<div class="fin-balance-bar ${statusCls}" style="width:${pct}%;"></div>`
+                : '';
+
+            const row = document.createElement('div');
+            row.className = 'fin-balance-row';
+            row.innerHTML = `
+                <div class="fin-balance-top">
+                    <span class="fin-balance-name">${esc(b.name)}</span>
+                    <span class="fin-balance-val ${statusCls}">${valText}</span>
+                </div>
+                <div class="fin-balance-track">${barHtml}</div>
+                <div class="fin-balance-sub">Pagou ${formatBRL(b.paidCents)} &bull; Parte ${formatBRL(b.owedCents)}</div>
+            `;
+            balList.appendChild(row);
+        });
+
+        // 2. Cartão Quem Paga Quem (Simplificação de Dívidas)
+        const transfersBox = document.createElement('div');
+        transfersBox.className = 'dashboard-box';
+        const badgeText = transfers.length
+            ? `${transfers.length} ${transfers.length === 1 ? 'transferência' : 'transferências'}`
+            : 'Quitado';
+
+        transfersBox.innerHTML = `
+            <div class="dashboard-box-header">
+                <span>Quem paga quem</span>
+                <span class="fin-header-badge">${esc(badgeText)}</span>
+            </div>
+            <div class="dashboard-box-body"></div>
+        `;
+
+        const tBody = transfersBox.querySelector('.dashboard-box-body');
+        if (!transfers.length) {
+            tBody.innerHTML = '<div class="fin-settled-banner">Contas quitadas! Nenhum acerto pendente.</div>';
+        } else {
+            const tList = document.createElement('div');
+            tList.className = 'fin-transfer-list';
+
+            transfers.forEach(t => {
+                const row = document.createElement('div');
+                row.className = 'fin-transfer-row';
+                row.innerHTML = `
+                    <div class="fin-transfer-route">
+                        <strong>${esc(t.fromName)}</strong>
+                        <span class="fin-transfer-arrow" aria-hidden="true">&rarr;</span>
+                        <strong>${esc(t.toName)}</strong>
+                    </div>
+                    <div class="fin-transfer-right">
+                        <span class="fin-transfer-amount">${formatBRL(t.amountCents)}</span>
+                        <button type="button" class="btn-dynamics btn-dynamics-primary btn-dynamics-sm">Quitar</button>
+                    </div>
+                `;
+                row.querySelector('button').addEventListener('click', () => registerQuickSettlement(t));
+                tList.appendChild(row);
+            });
+
+            tBody.appendChild(tList);
+        }
+
+        stack.appendChild(balancesBox);
+        stack.appendChild(transfersBox);
+        container.appendChild(stack);
     }
 
     // ======================================================================
